@@ -1,0 +1,1340 @@
+From 216f25c4c8c65a693ee1b9083c4498c940569fea Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 16 Oct 2026 11:25:54 +0000
+Subject: [PATCH 1/4] Homepage en /horeca-uitzendbureau-amsterdam uit elkaar
+ getrokken
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Punt 2 uit de Wrkt-briefing. Beide pagina's stonden op de generieke term
+"horeca uitzendbureau amsterdam", allebei op sitemapprioriteit 1.0, met bijna
+dezelfde title. Google wisselde ze af: Search Console meet het gecombineerde
+resultaat op positie 12, terwijl Ahrefs de losse pagina's op 4 en 5 meet.
+docs/PAGINA-REGISTER.md markeerde dit al als botsing en schreef de oplossing er
+ook bij: als de subpagina blijft, moet hij de vergelijkende intentie bedienen.
+
+"/" houdt de generieke term. Deze pagina bedient nu de vraag die eraan
+voorafgaat: welk bureau kies ik, en waar let ik dan op. Nieuwe H1, title en
+description, prioriteit van 1.0 naar 0.9, en als kern vijf toetsvragen die je
+aan elk bureau kunt stellen — met per vraag waarom die ertoe doet en wat EXTRA
+erop antwoordt. Alleen claims die al aantoonbaar elders op de site staan.
+
+Twee dingen die er toevallig uit vielen: de structured data bevatte een
+placeholder-telefoonnummer (+31-20-1234567), dat is nu het echte nummer. En de
+pagina stond in de u-vorm terwijl de site de je-vorm hanteert; op vijftien
+plekken rechtgezet.
+
+De prerender moet opnieuw: de zichtbare tekst van een prerender-route is
+gewijzigd.
+
+Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01LsDsn8VAemAW9V7ofWpEVK
+---
+ client/src/pages/HorecaUitzendbureau.tsx | 97 ++++++++++++++++++++----
+ docs/PAGINA-REGISTER.md                  |  4 +-
+ shared/routeMeta.ts                      | 18 ++++-
+ 3 files changed, 99 insertions(+), 20 deletions(-)
+
+diff --git a/client/src/pages/HorecaUitzendbureau.tsx b/client/src/pages/HorecaUitzendbureau.tsx
+index 1b6d382..dd61cf7 100644
+--- a/client/src/pages/HorecaUitzendbureau.tsx
++++ b/client/src/pages/HorecaUitzendbureau.tsx
+@@ -19,9 +19,9 @@ export default function HorecaUitzendbureau() {
+ 
+   const faqs = [
+     { q: "Hoe snel kan EXTRA personeel leveren in Amsterdam?", a: "Dankzij onze focus op Amsterdam en ons grote bestand aan actieve medewerkers kunnen we vaak binnen 24 uur schakelen. Voor spoedaanvragen hebben we een dedicated team dat direct kijkt naar de beschikbaarheid van onze best getrainde mensen." },
+-    { q: "Is het personeel van EXTRA in loondienst of zijn het ZZP'ers?", a: "Bij EXTRA werken we uitsluitend met personeel in loondienst. Dit neemt alle risico's rondom schijnzelfstandigheid (Wet DBA) bij u weg en zorgt voor een hogere betrokkenheid en kwaliteit van de medewerkers." },
++    { q: "Is het personeel van EXTRA in loondienst of zijn het ZZP'ers?", a: "Bij EXTRA werken we uitsluitend met personeel in loondienst. Dit neemt alle risico's rondom schijnzelfstandigheid (Wet DBA) bij jou weg en zorgt voor een hogere betrokkenheid en kwaliteit van de medewerkers." },
+     { q: "Welke training krijgen de horecamedewerkers?", a: "Onze medewerkers doorlopen de EXTRA Academy. Hier leren ze de basis van gastvrijheid, etiquette, serveertechnieken en specifieke vaardigheden voor hotels en high-end events. Zo garanderen we dat iedereen direct productief is op de werkvloer." },
+-    { q: "Hoe werkt het EXTRAATje beloningssysteem voor klanten?", a: "Het EXTRAATje systeem is uniek in de branche. Medewerkers verdienen punten voor goed werk, punctualiteit en positieve reviews. Dit motiveert hen om altijd dat stapje extra te zetten bij uw onderneming, wat resulteert in betere service voor uw gasten." },
++    { q: "Hoe werkt het EXTRAATje beloningssysteem voor klanten?", a: "Het EXTRAATje systeem is uniek in de branche. Medewerkers verdienen punten voor goed werk, punctualiteit en positieve reviews. Dit motiveert hen om altijd dat stapje extra te zetten bij jou op de vloer, wat betere service voor je gasten oplevert." },
+     { q: "Leveren jullie ook personeel buiten Amsterdam?", a: "Hoewel onze focus en expertise in Amsterdam liggen, ondersteunen we onze vaste partners ook regelmatig bij opdrachten in de omliggende regio's (Amstelveen, Zaandam, Haarlem). Neem contact met ons op voor de mogelijkheden." }
+   ];
+ 
+@@ -30,7 +30,7 @@ export default function HorecaUitzendbureau() {
+     "name": "EXTRA Horeca Uitzendbureau Amsterdam",
+     "url": "https://doehetextra.nl/horeca-uitzendbureau-amsterdam",
+     "logo": "https://doehetextra.nl/assets/EXTRA_LOGO_BLAUW.png",
+-    "contactPoint": { "@type": "ContactPoint", "telephone": "+31-20-1234567", "contactType": "customer service", "areaServed": "Amsterdam", "availableLanguage": ["Dutch", "English"] },
++    "contactPoint": { "@type": "ContactPoint", "telephone": "+31-85-1305915", "contactType": "customer service", "areaServed": "Amsterdam", "availableLanguage": ["Dutch", "English"] },
+     "description": "EXTRA is hét horeca uitzendbureau in Amsterdam voor hotels, events en restaurants. Wij leveren gecertificeerd personeel in loondienst."
+   };
+ 
+@@ -57,10 +57,10 @@ export default function HorecaUitzendbureau() {
+                 <Building2 className="w-4 h-4" /> Horeca Uitzendbureau Amsterdam
+               </span>
+               <h1 className="text-4xl sm:text-6xl lg:text-7xl font-black text-white mb-6 leading-tight" style={{ fontFamily: "'Poppins', sans-serif" }}>
+-                Dé horecapartner <span className="text-transparent bg-clip-text bg-gradient-to-r from-purple-400 to-pink-400">van Amsterdam</span>
++                Zo kies je een <span className="text-transparent bg-clip-text bg-gradient-to-r from-purple-400 to-pink-400">horeca uitzendbureau</span> in Amsterdam
+               </h1>
+               <p className="text-xl text-purple-100/70 max-w-3xl mb-10 leading-relaxed">
+-                Bent u op zoek naar een betrouwbare partner die niet alleen handjes levert, maar echte gastvrijheid begrijpt? EXTRA is hét horeca uitzendbureau van Amsterdam, gespecialiseerd in het leveren van getraind personeel voor hotels, evenementen, cateraars en restaurants.
++                Alle bureaus beloven snel en betrouwbaar personeel. Het verschil zit in vijf dingen die je vooraf kunt controleren: wie de werkgever is, welk keurmerk erop zit, of je dezelfde mensen terugkrijgt, wie je belt als het misgaat en wat er in het tarief zit. Hieronder staan ze, met het antwoord van EXTRA erbij.
+               </p>
+               <div className="flex flex-wrap gap-4">
+                 <Link href="/personeelsaanvraag" className="group inline-flex items-center gap-2.5 bg-purple-600 hover:bg-purple-700 text-white font-bold text-lg px-8 py-4 rounded-full transition-all duration-300 shadow-xl shadow-purple-600/20 hover:scale-105">
+@@ -74,13 +74,80 @@ export default function HorecaUitzendbureau() {
+           </div>
+         </section>
+ 
+-        {/* Branches */}
++        {/* Waar let je op — de vergelijkende kern van deze pagina */}
+         <section className="py-24 bg-[#0d0415]">
++          <div className="max-w-4xl mx-auto px-5 sm:px-6 lg:px-8">
++            <RevealSection>
++              <h2 className="text-3xl sm:text-4xl font-black text-white mb-4" style={{ fontFamily: "'Poppins', sans-serif" }}>
++                Vijf vragen die het verschil laten zien
++              </h2>
++              <p className="text-white/60 max-w-2xl mb-12 leading-relaxed">
++                Stel ze aan elk bureau dat je overweegt. De antwoorden lopen sterker uiteen dan de websites doen vermoeden.
++              </p>
++            </RevealSection>
++            <div className="space-y-6">
++              {[
++                {
++                  vraag: "Is het personeel in loondienst of zijn het zzp'ers?",
++                  waarom: "Bij een zzp-constructie blijft het risico op schijnzelfstandigheid bij jou liggen, niet bij het bureau.",
++                  extra: "Iedereen die via EXTRA werkt is bij ons in loondienst. Loonheffing, cao-beloning en verzekeringen liggen bij ons.",
++                },
++                {
++                  vraag: "Welk keurmerk heeft het bureau?",
++                  waarom: "Zonder keurmerk ben je als inlener aansprakelijk voor loonheffingen die het bureau niet afdraagt.",
++                  extra: "EXTRA is NEN 4400-1 gecertificeerd en geregistreerd in het Waadi-register van de SNA.",
++                  link: { href: "/nen-4400-1-certificering", label: "Wat NEN 4400-1 betekent" },
++                },
++                {
++                  vraag: "Krijg ik dezelfde mensen terug?",
++                  waarom: "Elke nieuwe medewerker kost inwerktijd. Een bureau dat steeds iemand anders stuurt, verschuift die kosten naar jou.",
++                  extra: "Wie het bij jou goed doet, komt in je vaste poule en wordt bij een volgende aanvraag als eerste gevraagd.",
++                },
++                {
++                  vraag: "Wie bel ik als er iemand niet komt opdagen?",
++                  waarom: "Een centraal nummer zonder vast aanspreekpunt betekent dat je je verhaal elke keer opnieuw doet.",
++                  extra: "Je hebt een vaste accountmanager die je locatie kent. Geen callcenter, geen ticketsysteem.",
++                },
++                {
++                  vraag: "Wat zit er precies in het uurtarief?",
++                  waarom: "Losse toeslagen, bureaukosten en reiskosten achteraf maken een laag uurtarief alsnog duur.",
++                  extra: "Eén all-in uurtarief per gewerkt uur, inclusief loon, vakantiegeld, premies en verzekeringen.",
++                  link: { href: "/horeca-personeel-inhuren", label: "Meer over inhuren en tarieven" },
++                },
++              ].map((item, i) => (
++                <RevealSection key={i} delay={i * 80}>
++                  <div className="bg-white/5 border border-white/10 rounded-2xl p-6 sm:p-8">
++                    <h3 className="text-xl font-bold text-white mb-3">{item.vraag}</h3>
++                    <p className="text-white/50 leading-relaxed mb-4">{item.waarom}</p>
++                    <div className="flex items-start gap-3">
++                      <Check className="w-5 h-5 text-purple-400 flex-shrink-0 mt-0.5" />
++                      <p className="text-white/80 leading-relaxed">
++                        {item.extra}
++                        {item.link && (
++                          <>
++                            {" "}
++                            <Link href={item.link.href} className="text-purple-300 underline underline-offset-4 hover:text-purple-200 transition-colors">
++                              {item.link.label}
++                            </Link>
++                            .
++                          </>
++                        )}
++                      </p>
++                    </div>
++                  </div>
++                </RevealSection>
++              ))}
++            </div>
++          </div>
++        </section>
++
++        {/* Branches */}
++        <section className="py-24 bg-[#0a0310]">
+           <div className="max-w-7xl mx-auto px-5 sm:px-6 lg:px-8">
+             <RevealSection>
+               <h2 className="text-3xl sm:text-4xl font-black text-white mb-4" style={{ fontFamily: "'Poppins', sans-serif" }}>De nieuwe standaard in horeca-uitzending</h2>
+               <p className="text-white/60 max-w-2xl mb-12 leading-relaxed">
+-                De Amsterdamse horeca is dynamisch, veeleisend en altijd in beweging. Bij EXTRA hebben we een unieke aanpak ontwikkeld die focust op kwaliteit, betrokkenheid en continuïteit. Wij werken uitsluitend met personeel in loondienst, wat zekerheid geeft voor u en loyaliteit van onze medewerkers.
++                De Amsterdamse horeca is dynamisch, veeleisend en altijd in beweging. Bij EXTRA hebben we een unieke aanpak ontwikkeld die focust op kwaliteit, betrokkenheid en continuïteit. Wij werken uitsluitend met personeel in loondienst, wat jou zekerheid geeft en onze medewerkers loyaal houdt.
+               </p>
+               <h3 className="text-xl font-bold text-white/80 mb-8">Gespecialiseerd in diverse branches</h3>
+               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+@@ -88,7 +155,7 @@ export default function HorecaUitzendbureau() {
+                   { href: "/hotelpersoneel-inhuren", title: "Hotel personeel", desc: "Housekeeping, receptie en F&B medewerkers voor de top van de Amsterdamse hotellerie." },
+                   { href: "/eventpersoneel-inhuren", title: "Evenementen personeel", desc: "Professionele gastheren, gastvrouwen en bediening voor zakelijke events en publieksbeurzen." },
+                   { href: "/cateringpersoneel-inhuren", title: "Catering personeel", desc: "Flexibele krachten voor bedrijfscatering en partycatering op locatie." },
+-                  { href: "/horecapersoneel-restaurants", title: "Restaurant personeel", desc: "Ervaren kelners en barpersoneel die direct mee kunnen draaien in uw service." }
++                  { href: "/horecapersoneel-restaurants", title: "Restaurant personeel", desc: "Ervaren kelners en barpersoneel die direct mee kunnen draaien in jouw service." }
+                 ].map((item, i) => (
+                   <RevealSection key={i} delay={i * 100}>
+                     <Link href={item.href} className="group block bg-white/5 border border-white/10 rounded-2xl p-6 hover:bg-white/10 hover:border-purple-500/40 transition-all duration-300">
+@@ -113,7 +180,7 @@ export default function HorecaUitzendbureau() {
+             <RevealSection>
+               <div className="text-center mb-16">
+                 <h2 className="text-3xl sm:text-4xl font-black text-white mb-4" style={{ fontFamily: "'Poppins', sans-serif" }}>Waarom kiezen voor EXTRA?</h2>
+-                <p className="text-white/60 max-w-2xl mx-auto">Wij zijn meer dan een uitzendbureau; wij zijn een verlengstuk van uw team.</p>
++                <p className="text-white/60 max-w-2xl mx-auto">Wij zijn meer dan een uitzendbureau; wij zijn een verlengstuk van jouw team.</p>
+               </div>
+               <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+                 {[
+@@ -142,7 +209,7 @@ export default function HorecaUitzendbureau() {
+             <RevealSection>
+               <h2 className="text-3xl font-black text-white mb-6" style={{ fontFamily: "'Poppins', sans-serif" }}>Het EXTRAATje: Onze drijfveer</h2>
+               <p className="text-white/60 leading-relaxed mb-6">
+-                Wat EXTRA uniek maakt in de wereld van <strong className="text-white/80">horeca uitzendbureaus in Amsterdam</strong>, is ons beloningssysteem: het EXTRAATje. We geloven dat waardering de sleutel is tot uitmuntende service. Onze medewerkers sparen punten bij elke gewerkte dienst, maar ze verdienen extra punten voor punctualiteit, positieve feedback van u als klant en proactief handelen.
++                Wat EXTRA uniek maakt in de wereld van <strong className="text-white/80">horeca uitzendbureaus in Amsterdam</strong>, is ons beloningssysteem: het EXTRAATje. We geloven dat waardering de sleutel is tot uitmuntende service. Onze medewerkers sparen punten bij elke gewerkte dienst, maar ze verdienen extra punten voor punctualiteit, positieve feedback van jou als klant en proactief handelen.
+               </p>
+               <p className="text-white/60 leading-relaxed mb-12">
+                 Deze punten kunnen zij verzilveren voor waardevolle beloningen, variërend van bioscoopbonnen en hippe gadgets tot unieke ervaringen. Het resultaat? Medewerkers die met een glimlach op de werkvloer verschijnen en altijd bereid zijn die 'extra' stap te zetten.
+@@ -150,10 +217,10 @@ export default function HorecaUitzendbureau() {
+ 
+               <h3 className="text-2xl font-black text-white mb-4">Flexibiliteit zonder zorgen</h3>
+               <p className="text-white/60 leading-relaxed mb-6">
+-                Horeca is hollen of stilstaan. Onze systemen zijn erop ingericht om snel te kunnen schakelen. Via ons platform kunt u eenvoudig aanvragen doen en ziet u direct wie er komt werken. Doordat wij alle administratieve lasten, verzekeringen en loonbetalingen op ons nemen, kunt u zich volledig focussen op uw gasten.
++                Horeca is hollen of stilstaan. Onze systemen zijn erop ingericht om snel te kunnen schakelen. Via ons platform doe je eenvoudig een aanvraag en zie je direct wie er komt werken. Doordat wij alle administratieve lasten, verzekeringen en loonbetalingen op ons nemen, kun jij je volledig richten op je gasten.
+               </p>
+               <p className="text-white/60 leading-relaxed mb-6">
+-                Twijfelt u nog tussen inlenen, uitbesteden of zelf mensen in dienst nemen? In ons artikel over{" "}
++                Twijfel je nog tussen inlenen, uitbesteden of zelf mensen in dienst nemen? In ons artikel over{" "}
+                 <Link href="/blog/housekeeping-personeel-inhuren" className="text-purple-300 underline underline-offset-4 hover:text-purple-200 transition-colors">
+                   housekeeping personeel inhuren
+                 </Link>{" "}
+@@ -169,13 +236,13 @@ export default function HorecaUitzendbureau() {
+           <div className="max-w-4xl mx-auto px-5 text-center relative z-10">
+             <RevealSection>
+               <h2 className="text-3xl sm:text-5xl font-black text-white mb-6" style={{ fontFamily: "'Poppins', sans-serif" }}>Klaar om de service naar een hoger niveau te tillen?</h2>
+-              <p className="text-xl text-purple-100 mb-10">Neem contact met ons op voor een vrijblijvend kennismakingsgesprek of doe direct een personeelsaanvraag.</p>
++              <p className="text-xl text-purple-100 mb-10">Bel ons voor een kennismaking, of doe direct een personeelsaanvraag.</p>
+               <div className="flex flex-wrap justify-center gap-4">
+                 <Link href="/personeelsaanvraag" className="group inline-flex items-center gap-2.5 bg-white text-purple-700 font-bold text-lg px-8 py-4 rounded-full hover:bg-purple-50 transition-all hover:scale-105 shadow-2xl">
+-                  Start nu uw aanvraag <ArrowRight className="w-5 h-5 transition-transform group-hover:translate-x-1" />
++                  Start je aanvraag <ArrowRight className="w-5 h-5 transition-transform group-hover:translate-x-1" />
+                 </Link>
+                 <Link href="/contact" className="inline-flex items-center gap-2.5 bg-white/10 hover:bg-white/20 text-white font-bold text-lg px-8 py-4 rounded-full border border-white/30 transition-all">
+-                  Stel uw vraag
++                  Stel je vraag
+                 </Link>
+               </div>
+             </RevealSection>
+diff --git a/docs/PAGINA-REGISTER.md b/docs/PAGINA-REGISTER.md
+index f51a84f..2351a0b 100644
+--- a/docs/PAGINA-REGISTER.md
++++ b/docs/PAGINA-REGISTER.md
+@@ -32,8 +32,8 @@ Laatst volledig nagelopen: 25 augustus 2026.
+ 
+ | URL | Intentie | Keywordcluster (eigenaar) | Doel | CTA | Opmerkingen |
+ |---|---|---|---|---|---|
+-| `/` | T+N | horeca uitzendbureau amsterdam | WG | Personeel aanvragen | **Botst met `/horeca-uitzendbureau-amsterdam`** — beide op sitemapprioriteit 1.0, zelfde kernterm. Uit te zoeken met Search Console. Bedient nu twee doelgroepen even zwaar; de conversieaudit adviseert werkgever primair. |
+-| `/horeca-uitzendbureau-amsterdam` | C | horeca uitzendbureau amsterdam (waarom EXTRA) | WG | Personeel aanvragen | Zie hierboven. Als hij blijft, moet hij duidelijk de *vergelijkende* intentie bedienen ("waarom dit bureau") en niet de generieke. |
++| `/` | T+N | horeca uitzendbureau amsterdam | WG | Personeel aanvragen | **Bezit dit cluster.** De botsing met `/horeca-uitzendbureau-amsterdam` is opgelost door die pagina op de vergelijkende intentie te richten; prioriteit daar naar 0.9. Bedient nog wel twee doelgroepen even zwaar; de conversieaudit adviseert werkgever primair. |
++| `/horeca-uitzendbureau-amsterdam` | C | horeca uitzendbureau amsterdam kiezen (vergelijkend) | WG | Personeel aanvragen | Gericht op de vergelijkende zoekvraag: H1 "Zo kies je een horeca uitzendbureau in Amsterdam" plus vijf toetsvragen. Mag niet terug naar de generieke term — dan botst hij weer met `/`. Meetpunt: positie op "beste uitzendbureau (amsterdam)" in Search Console, terugkijken na acht weken. |
+ | `/horeca-uitzendbureau-amsterdam-werkwijze` | I | werkwijze uitzendbureau horeca | B | Personeel aanvragen | **Overlapt met `/onze-werkwijze`** — zelfde stappenplan. Eén moet 301'en. |
+ | `/onze-werkwijze` | I | hoe werkt het / werkwijze | B | Personeel aanvragen | Zie hierboven. Deze URL is korter en generieker; voorkeur om deze te houden. |
+ | `/over-extra` | N | over extra uitzendbureau | B | Contact | Merkpagina. E-E-A-T-drager: hier horen oprichtingsjaar en SNA-nummer te komen. |
+diff --git a/shared/routeMeta.ts b/shared/routeMeta.ts
+index 2cd9e9b..83e6ba1 100644
+--- a/shared/routeMeta.ts
++++ b/shared/routeMeta.ts
+@@ -68,13 +68,25 @@ export const ROUTE_META: RouteMeta[] = [
+   },
+   // /landing bestaat niet meer als eigen pagina: "/" rendert de landings-
+   // content nu direct en /landing 301't naar "/" (server/redirects.ts).
++  /**
++   * Deze pagina en "/" stonden allebei op de generieke term "horeca
++   * uitzendbureau amsterdam", allebei op sitemapprioriteit 1.0. Google wisselde
++   * ze af, waardoor het gecombineerde resultaat in Search Console op positie 12
++   * stond terwijl Ahrefs de losse pagina's op 4 en 5 mat. Het register wees dat
++   * al aan als botsing.
++   *
++   * Opgelost door de intenties te scheiden, niet door er een weg te halen: "/"
++   * houdt de generieke term, deze pagina bedient de vergelijkende zoekvraag
++   * ("welk bureau kies ik, en waarop let ik dan"). De prioriteit gaat mee naar
++   * beneden, want de homepage is de belangrijkste van de twee.
++   */
+   {
+     path: "/horeca-uitzendbureau-amsterdam",
+-    title: "Horeca uitzendbureau Amsterdam | Persoonlijk | EXTRA",
++    title: "Beste horeca uitzendbureau Amsterdam kiezen | EXTRA",
+     description:
+-      "Op zoek naar een horeca uitzendbureau in Amsterdam? EXTRA levert gescreend horecapersoneel, iedereen in loondienst. Ontdek onze aanpak en vraag aan.",
++      "Waar let je op bij het kiezen van een horeca uitzendbureau in Amsterdam? Vijf vragen die het verschil laten zien, met het antwoord van EXTRA erbij.",
+     prerender: true,
+-    priority: "1.0",
++    priority: "0.9",
+     changefreq: "weekly",
+   },
+   {
+-- 
+2.43.0
+
+
+From d362bd9233913c2a64abf318dc462997a6c2a9eb Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 17 Sep 2026 14:14:32 +0000
+Subject: [PATCH 2/4] Intakescherm: focus en scrollpositie blijven staan
+ tijdens het typen
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+In Sollicitanten → intake sprong het scherm bij élke toetsaanslag terug naar
+boven en verdween de cursor uit het veld. Je kon geen enkel veld in één keer
+invullen.
+
+DE OORZAAK
+
+EditField, Section, RatingSection en ArrayCheckRow werden binnen de render van
+het intakescherm gedefinieerd en daarna als JSX-element gebruikt:
+<Section title="Achtergrond" rows={[...]} />.
+
+Een component die binnen de render wordt gedefinieerd is bij elke render een
+nieuwe functie, en dus voor React een nieuw componenttype. React kan die twee
+niet als hetzelfde herkennen, dus hij haalt de hele boom eronder weg en bouwt
+hem opnieuw op. Bij elke toetsaanslag werd het <input> waarin je stond dus
+letterlijk uit de DOM gehaald en opnieuw aangemaakt. De focus verdween met het
+oude element mee, en de browser schoot terug naar boven.
+
+DE OPLOSSING
+
+De vier blijven staan waar ze staan — ze hebben getFieldValue, setFieldValue en
+isEditingApp uit die scope nodig — maar worden nu aangeroepen als functie in
+plaats van gerenderd als component: {section({ title: ..., rows: [...] })}. Dat
+geeft dezelfde JSX terug, maar React ziet nu gewoon de elementen zelf en houdt
+ze bij een re-render in leven. 28 aanroepen omgezet.
+
+De namen beginnen bewust met een kleine letter, zodat er niet per ongeluk weer
+een JSX-component van gemaakt wordt, en er staat een toelichting boven de
+definities die uitlegt waarom.
+
+WAT IK NIET HEB AANGERAAKT
+
+Verderop in het bestand (de sollicitantenlijst) staan ScoreCell, ActionCell, Th,
+SortTh, Td, NameCell en MobileCard op dezelfde manier binnen de render. Die
+worden ook onnodig opnieuw opgebouwd, maar er staat geen invoerveld in dat blok,
+dus daar merkt niemand er iets van. Dat laat ik staan tot er een aanleiding is.
+
+CONTROLES
+
+Syntaxcontrole op het gewijzigde bestand geslaagd; de wijziging is puur
+mechanisch (55 regels, geen logica aangepast). LET OP: de tsc-teller is NIET
+vergeleken — de werkomgeving heeft geen node_modules en npm install is er
+geblokkeerd. Draai tsc en de build in Replit voordat je pusht.
+
+Dit raakt alleen het dashboard, niet de publieke site: geen prerender nodig.
+
+Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01LsDsn8VAemAW9V7ofWpEVK
+---
+ client/src/pages/DashboardMockup.tsx | 131 ++++++++++++++++-----------
+ 1 file changed, 76 insertions(+), 55 deletions(-)
+
+diff --git a/client/src/pages/DashboardMockup.tsx b/client/src/pages/DashboardMockup.tsx
+index 22f4e53..95efa64 100644
+--- a/client/src/pages/DashboardMockup.tsx
++++ b/client/src/pages/DashboardMockup.tsx
+@@ -2606,7 +2606,28 @@ export default function DashboardMockup() {
+                       return String(val);
+                     };
+ 
+-                    const EditField = ({ row }: { row: Row }) => {
++                    /**
++                     * LET OP — dit zijn geen componenten, en dat moet zo blijven.
++                     *
++                     * editField, section, ratingSection en arrayCheckRow worden
++                     * hier binnen de render gedefinieerd, omdat ze getFieldValue,
++                     * setFieldValue en isEditingApp uit deze scope nodig hebben.
++                     * Zolang ze als functie worden aangeroepen — {section({ ... })}
++                     * — geeft dat gewoon JSX terug en is er niets aan de hand.
++                     *
++                     * Zodra je er weer JSX-elementen van maakt (<Section ... />)
++                     * breekt het intakescherm. Een component die binnen de render
++                     * wordt gedefinieerd is bij elke render een nieuwe functie, dus
++                     * een nieuw componenttype. React haalt dan de hele boom eronder
++                     * weg en bouwt hem opnieuw op. Gevolg: bij élke toetsaanslag
++                     * verdween het invoerveld waarin je typte, sprong de focus weg
++                     * en schoot het scherm terug naar boven. Je kon geen enkel veld
++                     * in één keer invullen.
++                     *
++                     * Namen daarom bewust met een kleine letter: JSX kan er dan niet
++                     * per ongeluk een component van maken.
++                     */
++                    const editField = ({ row }: { row: Row }) => {
+                       const value = getFieldValue(row.key);
+                       const onChange = (v: any) => setFieldValue(row.key, v);
+                       if (row.type === 'bool') {
+@@ -2646,7 +2667,7 @@ export default function DashboardMockup() {
+                       return <input type="text" value={value ?? ''} onChange={e => onChange(e.target.value)} className="text-sm border border-gray-200 rounded px-2 py-1 bg-white w-full max-w-[260px]" />;
+                     };
+ 
+-                    const Section = ({ title, rows }: { title: string; rows: Row[] }) => (
++                    const section = ({ title, rows }: { title: string; rows: Row[] }) => (
+                       <div className="mb-5">
+                         <h4 className="text-xs font-semibold uppercase tracking-wide text-gray-400 mb-2 border-b pb-1">{title}</h4>
+                         <div className="grid grid-cols-2 gap-x-6 gap-y-1.5">
+@@ -2654,7 +2675,7 @@ export default function DashboardMockup() {
+                             <div key={row.key} className="flex justify-between items-center text-sm py-0.5 min-h-[28px]">
+                               <span className="text-gray-500 shrink-0 mr-2">{row.label}</span>
+                               {isEditingApp
+-                                ? <EditField row={row} />
++                                ? editField({ row })
+                                 : <span className="font-medium text-right text-gray-800">{renderVal(getFieldValue(row.key), row.type)}</span>}
+                             </div>
+                           ))}
+@@ -2662,7 +2683,7 @@ export default function DashboardMockup() {
+                       </div>
+                     );
+ 
+-                    const RatingSection = ({ title, rows }: { title: string; rows: { label: string; key: string }[] }) => (
++                    const ratingSection = ({ title, rows }: { title: string; rows: { label: string; key: string }[] }) => (
+                       <div className="mb-5">
+                         <h4 className="text-xs font-semibold uppercase tracking-wide text-gray-400 mb-2 border-b pb-1">{title}</h4>
+                         <div className="space-y-1.5">
+@@ -2679,7 +2700,7 @@ export default function DashboardMockup() {
+                     );
+ 
+                     // Helper voor checkbox-array veld (bv. chefClothing)
+-                    const ArrayCheckRow = ({ label, fieldKey, value: optValue }: { label: string; fieldKey: string; value: string }) => {
++                    const arrayCheckRow = ({ label, fieldKey, value: optValue }: { label: string; fieldKey: string; value: string }) => {
+                       const arr: string[] = Array.isArray(getFieldValue(fieldKey)) ? getFieldValue(fieldKey) : [];
+                       const checked = arr.includes(optValue);
+                       const toggle = () => {
+@@ -2857,13 +2878,13 @@ export default function DashboardMockup() {
+                         {/* Function-specific sections */}
+                         {fn === 'horecamedewerker' && (
+                           <>
+-                            <Section title="Achtergrond" rows={[
++                            {section({ title: "Achtergrond", rows: [
+                               { label: 'Voertaal', key: 'languages', type: 'array' },
+                               { label: 'Werkvergunning nodig', key: 'needsWorkPermit', type: 'bool' },
+                               { label: 'Nationaliteit', key: 'nationality' },
+                               { label: 'Andere baan', key: 'otherJob' },
+-                            ]} />
+-                            <Section title="Werkervaring" rows={[
++                            ] })}
++                            {section({ title: "Werkervaring", rows: [
+                               { label: 'Ervaring in', key: 'experienceTypes', type: 'array' },
+                               { label: 'Horeca-ervaring', key: 'horecaExperience', type: 'years' },
+                               { label: 'Zelfstandig werken', key: 'canWorkIndependently', type: 'bool' },
+@@ -2873,121 +2894,121 @@ export default function DashboardMockup() {
+                               { label: 'Gerechten afwassen', key: 'canWashDishes', type: 'bool' },
+                               { label: 'Assistent-kok', key: 'isAssistantChef', type: 'bool' },
+                               { label: 'Promowerk', key: 'isPromoWorker', type: 'bool' },
+-                            ]} />
+-                            <RatingSection title="Vaardigheden (1–5)" rows={[
++                            ] })}
++                            {ratingSection({ title: "Vaardigheden (1–5)", rows: [
+                               { label: 'Bediening', key: 'serviceSkills' },
+                               { label: 'Bar', key: 'barSkills' },
+                               { label: 'Diner', key: 'dinerSkills' },
+-                            ]} />
+-                            <Section title="Praktisch" rows={[
++                            ] })}
++                            {section({ title: "Praktisch", rows: [
+                               { label: 'Rijbewijs', key: 'hasDriversLicense', type: 'bool' },
+                               { label: 'OV-kaart', key: 'hasStudentOV', type: 'bool' },
+                               { label: 'OV-type', key: 'ovType' },
+                               { label: 'Eigen kleding', key: 'workClothing' },
+-                            ]} />
+-                            <Section title="Beschikbaarheid" rows={[
++                            ] })}
++                            {section({ title: "Beschikbaarheid", rows: [
+                               { label: 'Uren per week', key: 'availableHours', type: 'number' },
+                               { label: 'Voorkeursdagen', key: 'preferredDays', type: 'array' },
+                               { label: 'Voorkeurstijden', key: 'preferredTimes', type: 'array' },
+-                            ]} />
+-                            <RatingSection title="Beoordeling interviewer" rows={[
++                            ] })}
++                            {ratingSection({ title: "Beoordeling interviewer", rows: [
+                               { label: 'Ervaringsniveau', key: 'experienceLevel' },
+                               { label: 'Verschijning', key: 'appearance' },
+                               { label: 'Attitude', key: 'attitude' },
+                               { label: 'Communicatie', key: 'communicationSkills' },
+                               { label: 'Algemene indruk', key: 'overallImpression' },
+-                            ]} />
++                            ] })}
+                           </>
+                         )}
+ 
+                         {fn === 'housekeeping' && (
+                           <>
+-                            <Section title="Achtergrond" rows={[
++                            {section({ title: "Achtergrond", rows: [
+                               { label: 'Voertaal', key: 'voertaal' },
+                               { label: 'Werkvergunning nodig', key: 'needsWorkPermit', type: 'bool' },
+                               { label: 'Nationaliteit', key: 'nationality' },
+-                            ]} />
+-                            <Section title="Werkervaring" rows={[
++                            ] })}
++                            {section({ title: "Werkervaring", rows: [
+                               { label: 'Taken', key: 'hkTasks', type: 'array' },
+                               { label: 'Jaren ervaring', key: 'hkYearsExperience', type: 'years' },
+                               { label: 'Locatietypes', key: 'hkLocationTypes', type: 'array' },
+                               { label: 'Hotelsterren', key: 'hkHotelStars' },
+                               { label: 'Vorige werkgevers', key: 'hkCompanies' },
+                               { label: 'Referentie', key: 'hkReference' },
+-                            ]} />
+-                            <Section title="Beschikbaarheid" rows={[
++                            ] })}
++                            {section({ title: "Beschikbaarheid", rows: [
+                               { label: 'Uren per week', key: 'availableHours', type: 'number' },
+                               { label: 'Voorkeursdagen', key: 'preferredDays', type: 'array' },
+                               { label: 'Voorkeurstijden', key: 'preferredTimes', type: 'array' },
+                               { label: 'Eigen auto', key: 'hasCar', type: 'bool' },
+-                            ]} />
+-                            <RatingSection title="Soft skills (1–5)" rows={[
++                            ] })}
++                            {ratingSection({ title: "Soft skills (1–5)", rows: [
+                               { label: 'Betrouwbaarheid', key: 'hkBetrouwbaarheid' },
+                               { label: 'Communicatie', key: 'hkCommunicatie' },
+                               { label: 'Representativiteit', key: 'hkRepresentativiteit' },
+-                            ]} />
++                            ] })}
+                           </>
+                         )}
+ 
+                         {fn === 'chef' && (
+                           <>
+-                            <Section title="Achtergrond" rows={[
++                            {section({ title: "Achtergrond", rows: [
+                               { label: 'Voertaal', key: 'voertaal' },
+                               { label: 'Werkvergunning nodig', key: 'needsWorkPermit', type: 'bool' },
+                               { label: 'Nationaliteit', key: 'nationality' },
+-                            ]} />
+-                            <Section title="Hard skills" rows={[
++                            ] })}
++                            {section({ title: "Hard skills", rows: [
+                               { label: 'Keukentypen', key: 'chefKitchenTypes', type: 'array' },
+                               { label: 'Diploma', key: 'chefDiplomas' },
+                               { label: 'Jaren als kok', key: 'chefYearsAsKok', type: 'years' },
+                               { label: 'Leiderschapservaring', key: 'chefLeadershipExp' },
+                               { label: 'Hoofdkeuken', key: 'chefMainKitchen' },
+                               { label: 'Vorige werkgevers', key: 'chefCompanies' },
+-                            ]} />
+-                            <Section title="Beschikbaarheid & Vervoer" rows={[
++                            ] })}
++                            {section({ title: "Beschikbaarheid & Vervoer", rows: [
+                               { label: 'Startdatum', key: 'chefStartDate', type: 'date' },
+                               { label: 'Uren per week', key: 'availableHours', type: 'number' },
+                               { label: 'Voorkeursdagen', key: 'preferredDays', type: 'array' },
+                               { label: 'Voorkeurstijden', key: 'preferredTimes', type: 'array' },
+                               { label: 'Eigen auto', key: 'hasCar', type: 'bool' },
+-                            ]} />
++                            ] })}
+                             <div className="mb-5">
+                               <h4 className="text-xs font-semibold uppercase tracking-wide text-gray-400 mb-2 border-b pb-1">Kleding</h4>
+                               <div className="grid grid-cols-2 gap-x-6 gap-y-1.5">
+-                                <ArrayCheckRow label="Koksbuis" fieldKey="chefClothing" value="koksbuis" />
+-                                <ArrayCheckRow label="Koksbroek" fieldKey="chefClothing" value="koksbroek" />
+-                                <ArrayCheckRow label="Veiligheidsschoenen" fieldKey="chefClothing" value="veiligheidsschoenen" />
+-                                <ArrayCheckRow label="Messenset" fieldKey="chefClothing" value="messenset" />
++                                {arrayCheckRow({ label: "Koksbuis", fieldKey: "chefClothing", value: "koksbuis" })}
++                                {arrayCheckRow({ label: "Koksbroek", fieldKey: "chefClothing", value: "koksbroek" })}
++                                {arrayCheckRow({ label: "Veiligheidsschoenen", fieldKey: "chefClothing", value: "veiligheidsschoenen" })}
++                                {arrayCheckRow({ label: "Messenset", fieldKey: "chefClothing", value: "messenset" })}
+                               </div>
+                             </div>
+-                            <RatingSection title="Tags & uitstraling (1–5)" rows={[
++                            {ratingSection({ title: "Tags & uitstraling (1–5)", rows: [
+                               { label: 'Professionele uitstraling', key: 'chefProfessioneleUitstraling' },
+                               { label: 'Communicatie', key: 'communicationSkills' },
+                               { label: 'Algemene indruk', key: 'overallImpression' },
+-                            ]} />
+-                            <RatingSection title="Beoordeling interviewer" rows={[
++                            ] })}
++                            {ratingSection({ title: "Beoordeling interviewer", rows: [
+                               { label: 'Ervaringsniveau', key: 'experienceLevel' },
+                               { label: 'Verschijning', key: 'appearance' },
+                               { label: 'Attitude', key: 'attitude' },
+-                            ]} />
++                            ] })}
+                           </>
+                         )}
+ 
+                         {fn === 'logistiek' && (
+                           <>
+-                            <Section title="Achtergrond" rows={[
++                            {section({ title: "Achtergrond", rows: [
+                               { label: 'Nationaliteit', key: 'nationality' },
+                               { label: 'Werkvergunning nodig', key: 'needsWorkPermit', type: 'bool' },
+                               { label: 'Taal', key: 'languages', type: 'array' },
+-                            ]} />
+-                            <Section title="Certificaten & Rijbewijzen" rows={[
++                            ] })}
++                            {section({ title: "Certificaten & Rijbewijzen", rows: [
+                               { label: 'Rijbewijs B', key: 'logLicenseB', type: 'bool' },
+                               { label: 'Rijbewijs C/CE', key: 'logLicenseCCE', type: 'bool' },
+                               { label: 'Heftruck certificaat', key: 'logHeftruckCert', type: 'bool' },
+                               { label: 'VCA certificaat', key: 'logVCA', type: 'bool' },
+                               { label: 'Overige certificaten', key: 'logOtherCertificates' },
+-                            ]} />
+-                            <Section title="Ervaring & Vaardigheden" rows={[
++                            ] })}
++                            {section({ title: "Ervaring & Vaardigheden", rows: [
+                               { label: 'Werkervaring logistiek', key: 'logExperience' },
+                               { label: 'Werkomgeving', key: 'logWorkEnvironments', type: 'array' },
+                               { label: 'Scanapparatuur / RF', key: 'logScanEquipment', type: 'bool' },
+@@ -2997,37 +3018,37 @@ export default function DashboardMockup() {
+                               { label: 'Referentie beschikbaar', key: 'logReference', type: 'bool' },
+                               { label: 'Naam referentie', key: 'logReferenceContact' },
+                               { label: 'Tel. referentie', key: 'logReferencePhone' },
+-                            ]} />
+-                            <Section title="Praktische zaken" rows={[
++                            ] })}
++                            {section({ title: "Praktische zaken", rows: [
+                               { label: 'Eigen vervoer', key: 'logTransport' },
+                               { label: 'Max. reistijd', key: 'logMaxTravelTime' },
+                               { label: 'Werkkleding aanwezig', key: 'logWorkClothing', type: 'bool' },
+-                            ]} />
+-                            <Section title="Beschikbaarheid" rows={[
++                            ] })}
++                            {section({ title: "Beschikbaarheid", rows: [
+                               { label: 'Uren per week', key: 'logAvailableHours', type: 'number' },
+                               { label: 'Beschikbaar vanaf', key: 'logAvailableFrom', type: 'date' },
+                               { label: 'Voorkeur diensten', key: 'logShiftPreference', type: 'array' },
+                               { label: 'Voorkeursdagen', key: 'preferredDays', type: 'array' },
+-                            ]} />
+-                            <RatingSection title="Beoordeling interviewer" rows={[
++                            ] })}
++                            {ratingSection({ title: "Beoordeling interviewer", rows: [
+                               { label: 'Communicatie', key: 'communicationSkills' },
+                               { label: 'Algemene indruk', key: 'overallImpression' },
+-                            ]} />
+-                            <Section title="Eindoordeel" rows={[
++                            ] })}
++                            {section({ title: "Eindoordeel", rows: [
+                               { label: 'Beoordeling', key: 'assessmentRating' },
+                               { label: 'Ervaringsniveau', key: 'experienceLevel' },
+                               { label: 'Verschijning', key: 'appearance' },
+                               { label: 'Attitude', key: 'attitude' },
+-                            ]} />
++                            ] })}
+                           </>
+                         )}
+ 
+                         {(fn === 'frontoffice' || fn === 'front-office') && (
+-                          <Section title="Formuliergegevens" rows={
++                          section({ title: "Formuliergegevens", rows:
+                             Object.entries(fd)
+                               .filter(([k]) => !['functionType','interviewer','firstName','lastName','email','phone','city','salaryScale','assessmentRating','remarks','linkedCandidateId'].includes(k))
+                               .map(([k]) => ({ label: k, key: k }))
+-                          } />
++                          })
+                         )}
+                       </>
+                     );
+-- 
+2.43.0
+
+
+From 2d7ed831e09fef5fe2f038e0b972e344e42ef7ed Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 23 Sep 2026 14:28:15 +0000
+Subject: [PATCH 3/4] Nieuwe pagina /uitzenden-of-zzp: welke personeelsvorm
+ past
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Briefing 06 van Bas, zijn losse document "Tijdelijk horecapersoneel inlenen" en
+punt 3 uit het Wrkt-rapport wezen alle drie naar dezelfde pagina. Samengevoegd
+tot één, want drie pagina's over hetzelfde onderwerp kannibaliseren elkaar —
+precies wat de websiteskill moet voorkomen.
+
+PRE-FLIGHT (groot)
+
+Eigenaar: het register noemde "uitzendkracht versus zzp'er inhuren" en "wat kost
+horecapersoneel inhuren" allebei als onbediend cluster. Deze pagina bedient ze
+en neemt het eigendom over; beide regels zijn uit de kansenlijst gehaald.
+
+Cannibalisatie: /horeca-personeel-inhuren is transactioneel ("ik wil nu
+personeel") en blijft ongewijzigd. /blog/zzp-inhuren-horeca gaat over wat er in
+2026 verandert, niet over de keuze. Deze pagina is informatief-commercieel en
+mikt bewust niet op "horeca personeel inhuren". Dat staat ook als waarschuwing
+in het register en in de code.
+
+Search Console-data was niet nodig: er wordt niets samengevoegd, omgeleid of
+verwijderd. Geen Engelse tegenhanger, dus geen entry in HREFLANG_GROUPS.
+Bereikbaar in twee klikken vanaf de homepage.
+
+WAT ER IS GEBOUWD
+
+Hergebruik van het bestaande SeoLandingPagina-template, met één toevoeging: een
+sectie mag nu een vergelijkingstabel bevatten. Drie contractvormen naast elkaar
+leest als tabel beter dan als lopende tekst, en tabellen worden ook beter
+opgepikt in AI-antwoorden. De tabel scrolt in zijn eigen container, zodat een
+smal scherm niet de hele pagina hoeft mee te schuiven.
+
+Op /hotelpersoneel-inhuren staat nu een compact blok met de drie vormen in één
+zin elk en een link naar de volledige vergelijking. Briefing 06 vroeg om
+uitbreiding van een bestaande pagina; dit is die uitbreiding, en tegelijk de
+inkomende link die voorkomt dat de nieuwe pagina een orphan wordt. Geen
+gekopieerde tekst: de hotelpagina vat samen, de nieuwe pagina legt uit.
+
+ALLEEN BEVESTIGDE FEITEN
+
+Door Max bevestigd op 23 september: EXTRA doet uitsluitend uitzenden en biedt
+geen payroll aan; NEN 4400-1 en de registratie in het Waadi-register van de SNA
+mogen hard genoemd worden; er is een standaard inleenovereenkomst; een
+teamcaptain is ook buiten events inzetbaar.
+
+Geen tarief en geen rekenvoorbeeld, op uitdrukkelijk verzoek van Max. Sterker
+nog: dát is het antwoord van de pagina. Het loon volgt uit de inlenersbeloning
+en die verschilt per bedrijf, dus een gemiddelde zou voor de lezer vrijwel
+zeker niet kloppen. Bas' conceptdocument bevatte een bandbreedte van 150 tot 250
+procent met bronnen die ik niet kon verifiëren; die is er bewust uit gebleven,
+net als de verwijzingen naar Randstad als autoriteit.
+
+Juridische passages blijven bij wat algemeen en controleerbaar is:
+inlenersaansprakelijkheid (de Belastingdienst legt dit uit op zijn eigen site),
+de inlenersbeloning, en dat de Belastingdienst een zzp-opdracht kan
+herkwalificeren. Geen data, geen percentages, geen "geen risico" of "volledig
+compliant".
+
+CONTROLES
+
+register-check 58 routes compleet; interne links 712 gecontroleerd, 0 kapot.
+check-seo faalt nog op één punt: het prerender-fragment voor de nieuwe route
+bestaat nog niet. Dat is verwacht en lost zichzelf op zodra de prerender draait
+— zie het stappenplan, de volgorde luistert hier nauw.
+
+De tsc-teller is NIET vergeleken: de werkomgeving is opnieuw opgezet en heeft
+geen node_modules meer, en npm install is er geblokkeerd. Draai tsc in Replit.
+
+Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01LsDsn8VAemAW9V7ofWpEVK
+---
+ client/src/App.tsx                         |   2 +
+ client/src/pages/HotelPersoneelGezocht.tsx |  39 ++++++
+ client/src/pages/SeoLandingPaginas.tsx     | 143 ++++++++++++++++++++-
+ docs/PAGINA-REGISTER.md                    |   3 +-
+ shared/routeMeta.ts                        |  15 +++
+ 5 files changed, 199 insertions(+), 3 deletions(-)
+
+diff --git a/client/src/App.tsx b/client/src/App.tsx
+index fb880bd..7fe6b2a 100644
+--- a/client/src/App.tsx
++++ b/client/src/App.tsx
+@@ -168,6 +168,7 @@ const PUBLIC_PATHS = [
+   '/bediening-inhuren',
+   '/evenementen-personeel-inhuren',
+   '/tijdelijk-horeca-personeel',
++  '/uitzenden-of-zzp',
+   '/horeca-vacatures-amsterdam', '/horeca-werk-amsterdam',
+   '/housekeeping-vacatures-amsterdam', '/chef-vacatures-amsterdam',
+   '/front-office-vacatures-amsterdam', '/horecapersoneel-gezocht',
+@@ -266,6 +267,7 @@ function Router() {
+           <Route path="/bediening-inhuren">{() => <SeoLandingPagina page="bediening-inhuren" />}</Route>
+           <Route path="/evenementen-personeel-inhuren">{() => <SeoLandingPagina page="evenementen-personeel-inhuren" />}</Route>
+           <Route path="/tijdelijk-horeca-personeel">{() => <SeoLandingPagina page="tijdelijk-horeca-personeel" />}</Route>
++          <Route path="/uitzenden-of-zzp">{() => <SeoLandingPagina page="uitzenden-of-zzp" />}</Route>
+           <Route path="/bijbaan-amsterdam">{() => <SeoLandingPagina page="bijbaan-amsterdam" />}</Route>
+           <Route path="/dagbetaling">{() => <SeoLandingPagina page="dagbetaling" />}</Route>
+           <Route path="/werken-in-de-horeca">{() => <SeoLandingPagina page="werken-in-de-horeca" />}</Route>
+diff --git a/client/src/pages/HotelPersoneelGezocht.tsx b/client/src/pages/HotelPersoneelGezocht.tsx
+index ff3b412..2bd99ee 100644
+--- a/client/src/pages/HotelPersoneelGezocht.tsx
++++ b/client/src/pages/HotelPersoneelGezocht.tsx
+@@ -829,6 +829,45 @@ export default function HotelPersoneelGezocht() {
+         </div>
+       </section>
+ 
++      {/* ═══════════════════════════════════════════════════ */}
++      {/* 9b. WELKE PERSONEELSVORM PAST                      */}
++      {/* ═══════════════════════════════════════════════════ */}
++      {/*
++        Compacte samenvatting, geen kopie: de volledige vergelijking staat op
++        /uitzenden-of-zzp. Die pagina bedient de informatieve zoekvraag
++        ("welke vorm past bij mij"), deze pagina de transactionele. Dit blok is
++        tegelijk de inkomende link die voorkomt dat de nieuwe pagina een
++        orphan wordt.
++      */}
++      <section id="personeelsvorm" className="relative py-20 sm:py-28 bg-white">
++        <div className="max-w-4xl mx-auto px-5 sm:px-6 lg:px-8">
++          <RevealSection>
++            <h2 className="text-3xl sm:text-4xl font-black text-gray-900 mb-4" style={{ fontFamily: "'Poppins', sans-serif" }}>
++              Uitzenden, payroll of eigen personeel?
++            </h2>
++            <p className="text-gray-600 leading-relaxed mb-8 max-w-2xl">
++              Voor een piek van twee weken kies je iets anders dan voor een functie die je het hele jaar wilt invullen. Het verschil zit niet in het uurtarief, maar in wie werft, wie werkgever is en bij wie het risico ligt.
++            </p>
++            <div className="grid grid-cols-1 sm:grid-cols-3 gap-5 mb-8">
++              {[
++                { titel: "Uitzenden", tekst: "Wij werven én zijn werkgever. Jij stuurt aan op de vloer en betaalt per gewerkt uur.", eigen: true },
++                { titel: "Payroll", tekst: "Je werft zelf; een payrollorganisatie neemt het werkgeverschap over. EXTRA biedt dit niet aan." },
++                { titel: "Eigen personeel", tekst: "Je werft zelf en bent zelf werkgever. Logisch bij een structurele functie." },
++              ].map((k) => (
++                <div key={k.titel} className={`rounded-2xl border p-5 ${k.eigen ? "border-purple-200 bg-purple-50/60" : "border-gray-200 bg-white"}`}>
++                  <h3 className="font-bold text-gray-900 mb-2">{k.titel}</h3>
++                  <p className="text-sm text-gray-600 leading-relaxed">{k.tekst}</p>
++                </div>
++              ))}
++            </div>
++            <a href="/uitzenden-of-zzp" className="inline-flex items-center gap-2 text-purple-600 font-semibold underline underline-offset-4 hover:text-purple-800">
++              De drie vormen volledig vergeleken
++              <ArrowRight className="w-4 h-4" />
++            </a>
++          </RevealSection>
++        </div>
++      </section>
++
+       {/* ═══════════════════════════════════════════════════ */}
+       {/* 10. FAQ VOOR HOTELS                                */}
+       {/* ═══════════════════════════════════════════════════ */}
+diff --git a/client/src/pages/SeoLandingPaginas.tsx b/client/src/pages/SeoLandingPaginas.tsx
+index bd354fa..bd57033 100644
+--- a/client/src/pages/SeoLandingPaginas.tsx
++++ b/client/src/pages/SeoLandingPaginas.tsx
+@@ -14,7 +14,15 @@ import PublicFooter from "@/components/PublicFooter";
+ import { Check, ArrowRight, ChevronDown } from "lucide-react";
+ 
+ interface Faq { q: string; a: string }
+-interface Sectie { titel: string; tekst: string[] }
++/**
++ * Een sectie mag een vergelijkingstabel bevatten. Toegevoegd voor
++ * /uitzenden-of-zzp: een vergelijking van drie contractvormen leest als tabel
++ * beter dan als lopende tekst, en tabellen worden ook beter opgepikt in
++ * AI-antwoorden. De tabel scrolt horizontaal in zijn eigen container, zodat
++ * een smal scherm niet de hele pagina hoeft mee te schuiven.
++ */
++interface SectieTabel { koppen: string[]; rijen: string[][] }
++interface Sectie { titel: string; tekst: string[]; tabel?: SectieTabel }
+ interface LandingConfig {
+   id: string;
+   badge: string;
+@@ -126,6 +134,28 @@ function SeoLanding({ cfg }: { cfg: LandingConfig }) {
+             <div className="space-y-4">
+               {s.tekst.map((p, i) => <p key={i} className="text-gray-700 leading-relaxed">{p}</p>)}
+             </div>
++            {s.tabel && (
++              <div className="mt-6 -mx-5 sm:mx-0 overflow-x-auto">
++                <table className="min-w-[34rem] w-full text-sm border-collapse">
++                  <thead>
++                    <tr className="border-b-2 border-gray-200">
++                      {s.tabel.koppen.map((k) => (
++                        <th key={k} scope="col" className="text-left font-bold text-gray-900 py-2.5 px-3 align-bottom">{k}</th>
++                      ))}
++                    </tr>
++                  </thead>
++                  <tbody>
++                    {s.tabel.rijen.map((rij, i) => (
++                      <tr key={i} className="border-b border-gray-100 align-top">
++                        {rij.map((cel, j) => (
++                          <td key={j} className={`py-2.5 px-3 ${j === 0 ? "font-semibold text-gray-900" : "text-gray-700"}`}>{cel}</td>
++                        ))}
++                      </tr>
++                    ))}
++                  </tbody>
++                </table>
++              </div>
++            )}
+           </div>
+         </section>
+       ))}
+@@ -244,6 +274,117 @@ const CONFIGS: Record<string, LandingConfig> = {
+     serviceSchema: { naam: "Horeca personeel inhuren", beschrijving: "Flexibel horecapersoneel inhuren in Amsterdam via EXTRA: gescreende medewerkers in loondienst, snel geleverd." },
+   },
+ 
++  /**
++   * UITZENDEN, PAYROLL OF EIGEN PERSONEEL — /uitzenden-of-zzp
++   *
++   * Drie opdrachten wezen naar deze pagina: briefing 06 van Bas, zijn losse
++   * document "Tijdelijk horecapersoneel inlenen" en punt 3 uit het
++   * Wrkt-rapport. Samengevoegd tot één pagina, omdat drie pagina's over
++   * hetzelfde onderwerp elkaar zouden kannibaliseren.
++   *
++   * Intentie is informatief-commercieel: "welke vorm past bij mij". Dat is een
++   * andere vraag dan /horeca-personeel-inhuren (transactioneel, "ik wil nu
++   * personeel") en dan /blog/zzp-inhuren-horeca (nieuws over wat er in 2026
++   * verandert). Deze pagina mag daarom niet op "horeca personeel inhuren"
++   * mikken; dat cluster heeft al een eigenaar.
++   *
++   * Geen tarieven en geen rekenvoorbeeld, op uitdrukkelijk verzoek van Max: het
++   * uurtarief hangt af van de gelijkwaardige beloning bij de inlener en is niet
++   * in één bedrag te vangen. Dat is ook precies het antwoord dat de pagina
++   * geeft. Bas' conceptdocument bevatte wel een bandbreedte met bronnen die
++   * niet te verifiëren waren; die is er bewust uit gebleven.
++   *
++   * Door Max bevestigd op 23-09-2026: EXTRA doet uitsluitend uitzenden, geen
++   * payroll; NEN 4400-1 en de SNA-registratie mogen hard genoemd worden; er is
++   * een standaard inleenovereenkomst; een teamcaptain is ook buiten events
++   * inzetbaar.
++   */
++  "uitzenden-of-zzp": {
++    id: "uitzenden-of-zzp",
++    badge: "Voor hotels, restaurants, cateraars en eventlocaties",
++    h1: "Uitzendkracht, zzp'er of eigen personeel",
++    h1Accent: "wat past bij jou?",
++    subtitel: "De keuze gaat over meer dan het uurtarief: wie werft, wie is werkgever en bij wie ligt het risico als het misgaat. EXTRA levert op één manier — uitzenden, iedereen in loondienst.",
++    intro: [
++      "Een piek van twee weken vraagt iets anders dan een functie die je het hele jaar wilt invullen. Toch vergelijken de meeste inkopers alleen het uurtarief, terwijl het verschil tussen de vormen ergens anders zit: bij wie het werkgeverschap ligt, wie de loonheffingen afdraagt en wie aansprakelijk is als dat misgaat.",
++      "Hieronder zetten we uitzenden, payroll en eigen personeel naast elkaar. Wees gewaarschuwd voor de vorm die er niet tussen staat: een zzp'er die je vaste werktijden geeft en instructies oplegt, is voor de Belastingdienst al snel geen zelfstandige meer. EXTRA biedt payroll niet aan en werkt niet met zzp'ers — die twee staan hier ter vergelijking, niet als aanbod.",
++    ],
++    usps: [
++      { titel: "Alleen uitzenden", tekst: "EXTRA doet één ding. Geen payroll, geen zzp-bemiddeling, geen constructies waar jij achteraf verantwoording over moet afleggen." },
++      { titel: "Iedereen in loondienst", tekst: "Loonheffing, cao-beloning en verzekeringen liggen bij ons. Jij geeft instructies op de vloer zonder het juridische werkgeverschap." },
++      { titel: "NEN 4400-1 en SNA", tekst: "Gecertificeerd en geregistreerd in het Waadi-register van de SNA. Dat beperkt je inlenersaansprakelijkheid." },
++      { titel: "Eén all-in uurtarief", tekst: "Per gewerkt uur, inclusief loon, vakantiegeld, premies en verzekeringen. Eén factuur, geen naheffing achteraf." },
++    ],
++    secties: [
++      {
++        titel: "De drie vormen naast elkaar",
++        tekst: [
++          "Het grootste verschil zit in wie de medewerker zoekt en wie juridisch werkgever wordt. Die twee hoeven niet bij dezelfde partij te liggen — dat is precies waar payroll en uitzenden uit elkaar lopen.",
++        ],
++        tabel: {
++          koppen: ["", "Uitzenden", "Payroll", "Eigen personeel"],
++          rijen: [
++            ["Wie werft en selecteert", "Het uitzendbureau", "Jij zelf", "Jij zelf"],
++            ["Juridisch werkgever", "Het uitzendbureau", "De payrollorganisatie", "Jij"],
++            ["Loonheffingen en premies", "Het uitzendbureau", "De payrollorganisatie", "Jij"],
++            ["Aansturing op de vloer", "Jij", "Jij", "Jij"],
++            ["Op- en afschalen", "Per dienst", "Per contract", "Via je eigen contracten"],
++            ["Biedt EXTRA dit aan", "Ja", "Nee", "Nee"],
++          ],
++        },
++      },
++      {
++        titel: "Wie is werkgever, en wie stuurt aan?",
++        tekst: [
++          "Twee rollen worden vaak door elkaar gehaald. De juridische werkgever heeft het arbeidscontract, draagt loonheffingen en premies af en handelt ziekte en verzuim administratief af. Bij een uitzendkracht van EXTRA zijn wij dat.",
++          "De functionele aansturing ligt bij jou. Jij zegt wat er gebeurt, in welk tempo en volgens welke huisregels, en jij bent verantwoordelijk voor een veilige werkplek en voor de uitleg op locatie. Na de dienst gaat de medewerker terug naar onze planning. Bij grotere opdrachten kun je een teamcaptain vragen: één ervaren aanspreekpunt op de vloer die de briefing bewaakt.",
++          "Dat onderscheid is ook precies waarom een zzp-constructie riskant is. Geef je iemand vaste werktijden, een rooster en instructies, dan ziet de Belastingdienst de kenmerken van een dienstverband — ongeacht wat er in de opdrachtovereenkomst staat. Bij een uitzendkracht mag je die instructies wél geven, want het werkgeverschap ligt al ergens.",
++        ],
++      },
++      {
++        titel: "Waar je als inlener op moet letten",
++        tekst: [
++          "Als inlener kun je aansprakelijk worden gesteld voor loonheffingen die het uitzendbureau niet afdraagt. Dat heet inlenersaansprakelijkheid en de Belastingdienst legt het uit op zijn eigen site. Je beperkt dat risico door te werken met een bureau dat aantoonbaar gecertificeerd is: vraag naar NEN 4400-1 en naar registratie in het Waadi-register van de SNA. EXTRA heeft beide.",
++          "Daarnaast lever jij de gegevens aan die nodig zijn voor de inlenersbeloning. Een uitzendkracht heeft recht op dezelfde arbeidsvoorwaarden als jouw eigen medewerkers in een vergelijkbare functie: hetzelfde loon, dezelfde toeslagen, dezelfde periodieken. Wij kunnen dat alleen goed toepassen als we jouw cao en loongebouw kennen.",
++          "Tot slot: leg de afspraken vast. Er is een standaard inleenovereenkomst waarin staat wat er gebeurt bij annulering, wijziging van aantallen en uitval. Bespreek die bij de eerste opdracht, niet bij het eerste probleem.",
++        ],
++      },
++      {
++        titel: "Wat het kost, en waarom hier geen tarief staat",
++        tekst: [
++          "Je betaalt één all-in uurtarief per gewerkt uur. Daarin zitten het loon, vakantiegeld en reserveringen, de werkgeverslasten, de verzekeringen en onze marge. Er komen geen bureaukosten of wervingskosten achteraf bij, en je betaalt alleen de uren die daadwerkelijk gewerkt zijn.",
++          "Waarom er dan geen bedrag op deze pagina staat: het loon volgt uit de inlenersbeloning, en die verschilt per bedrijf. Twee hotels op vijfhonderd meter van elkaar kunnen een ander loongebouw hebben, en dan is het tarief ook anders. Een gemiddelde noemen zou dus een getal zijn dat voor jou waarschijnlijk niet klopt.",
++          "Voor een concreet voorstel hebben we nodig: welke functies, welke dagen en tijden, hoeveel uur, welke locatie en welk niveau van ervaring. Dag-, avond- en weekenddiensten hebben eigen toeslagen, dus die informatie bepaalt het tarief meer dan het aantal mensen.",
++        ],
++      },
++      {
++        titel: "Drie situaties, drie afwegingen",
++        tekst: [
++          "Incidentele piek of uitval. Een congresweek, een gala, drie ziekmeldingen op een zaterdag. Uitzenden past hier het best: je schakelt per dienst en betaalt alleen de gewerkte uren. Eigen personeel aannemen voor twee weken kan niet, en een zzp'er inschakelen voor werk dat je zelf inroostert is precies de constructie die je wilt vermijden.",
++          "Terugkerende wisselende bezetting. Elk weekend extra bediening, elke zomer meer housekeeping. Ook hier werkt uitzenden, met een verschil: doordat dezelfde mensen terugkomen in je vaste poule, hoef je niet elke keer opnieuw in te werken. Payroll is een alternatief als je zélf wilt werven en alleen het werkgeverschap wilt uitbesteden.",
++          "Structurele functie. Vijf dagen per week, het hele jaar, een vaste plek in je team. Dan is eigen personeel meestal de logische keuze. Wil je iemand eerst een tijd zien werken voordat je dat besluit neemt, dan kan dat via een uitzendperiode — vraag ernaar bij je aanvraag, dan leggen we de afspraken vooraf vast.",
++        ],
++      },
++    ],
++    faqs: [
++      { q: "Wat is het verschil tussen uitzenden en payroll?", a: "Bij uitzenden zoekt het bureau de medewerker en is het bureau ook de werkgever. Bij payroll werf en selecteer je zelf, en neemt de payrollorganisatie alleen het juridische werkgeverschap en de administratie over. Zoek je iemand omdat je zelf geen wervingscapaciteit hebt, dan is uitzenden de vorm die daarbij hoort." },
++      { q: "Biedt EXTRA payroll aan?", a: "Nee. EXTRA doet uitsluitend uitzenden, met iedereen in loondienst bij ons. We leggen payroll hier uit zodat je de vormen kunt vergelijken, maar we bieden het niet aan." },
++      { q: "Loop ik risico op schijnzelfstandigheid als ik via EXTRA inhuur?", a: "De discussie over schijnzelfstandigheid gaat over zzp'ers. Iedereen die via EXTRA bij je werkt heeft een arbeidscontract bij ons, dus die vraag speelt niet. Je mag instructies geven en werktijden bepalen zonder dat de arbeidsrelatie daardoor verandert." },
++      { q: "Wie regelt de ziekmelding als iemand uitvalt?", a: "Dat doen wij. Je meldt de uitval bij ons en wij handelen het formele deel af en kijken wat er aan vervanging mogelijk is. Of er iemand beschikbaar is hangt af van het moment en de functie; dat bespreken we per geval." },
++      { q: "Wat hebben jullie nodig voor een tarief?", a: "Functies en gewenst ervaringsniveau, de dagen en tijden, het aantal uren, de locatie en of het om een eenmalige of terugkerende inzet gaat. Met die gegevens maken we een voorstel met één all-in uurtarief per functie." },
++    ],
++    ctaTitel: "Weten wat bij jouw situatie past?",
++    ctaTekst: "Vertel ons welke functies je zoekt en wanneer. We bellen je terug en bespreken welke inzet past — en wat het bij jouw cao kost.",
++    primaireCta: WERKGEVER_CTA,
++    secundaireCta: { label: "Horeca personeel inhuren", href: "/horeca-personeel-inhuren" },
++    gerelateerd: [
++      { label: "Wat NEN 4400-1 betekent", href: "/nen-4400-1-certificering" },
++      { label: "Hotelpersoneel inhuren", href: "/hotelpersoneel-inhuren" },
++      { label: "Tijdelijk horeca personeel", href: "/tijdelijk-horeca-personeel" },
++      { label: "Zzp'ers inhuren in de horeca", href: "/blog/zzp-inhuren-horeca" },
++    ],
++  },
++
+   "bediening-inhuren": {
+     id: "bediening-inhuren",
+     badge: "Bediening · runners · hosts · bartenders",
+diff --git a/docs/PAGINA-REGISTER.md b/docs/PAGINA-REGISTER.md
+index 2351a0b..bde0cba 100644
+--- a/docs/PAGINA-REGISTER.md
++++ b/docs/PAGINA-REGISTER.md
+@@ -66,6 +66,7 @@ Laatst volledig nagelopen: 25 augustus 2026.
+ | `/bediening-inhuren` | T | bediening inhuren | WG | Personeel aanvragen | Cluster wordt ook geclaimd door `/horecapersoneel-restaurants` en `/eventpersoneel-inhuren`. |
+ | `/evenementen-personeel-inhuren` | T | — (dubbel) | WG | Personeel aanvragen | **Kannibaliseert `/eventpersoneel-inhuren`.** Scaffold van ~180 regels tegenover ~920. Voorstel: 301 naar de sectorpagina. |
+ | `/tijdelijk-horeca-personeel` | T | tijdelijk horecapersoneel | WG | Personeel aanvragen | Eigen intentie (tijdelijkheid), verdedigbaar naast de rest. |
++| `/uitzenden-of-zzp` | I/C | uitzendkracht versus zzp'er inhuren + wat kost horecapersoneel inhuren | WG | Personeel aanvragen | Nieuw 23-09-2026. Bedient de twee clusters die hierboven als kans stonden. Informatief, dus **niet** op "horeca personeel inhuren" mikken; dat is van `/horeca-personeel-inhuren`. Naast `/blog/zzp-inhuren-horeca`, dat het nieuws van 2026 behandelt en niet de keuze. Bewust zonder tarief: het uurtarief volgt uit de inlenersbeloning. Meetpunt: positie op "uitzendkracht of zzp" en "wat kost horecapersoneel inhuren", terugkijken na acht weken. |
+ 
+ ## Werkzoekenden
+ 
+@@ -131,8 +132,6 @@ pre-flight-check erbij.
+ | housekeeping personeel inhuren | T | Grootste dienst van EXTRA; geen enkele pagina voor werkgevers. Concurrenten hebben die wel. |
+ | banqueting personeel inhuren | T | Hoge marge, piekgedreven, nu alleen een bullet binnen de hotelpagina. |
+ | front office personeel inhuren | T | Idem — de bestaande front-office-URL is voor werkzoekenden. |
+-| wat kost horecapersoneel inhuren | I/C | Hoge koopintentie, volledig onbediend, en concurrenten winnen deze zoekvraag. |
+-| uitzendkracht versus zzp'er inhuren | I/C | Sluit aan op het sterkste argument van EXTRA (loondienst, NEN 4400-1). |
+ | hotelpersoneel schiphol | T+L | Alleen doen als daar echt geleverd wordt; Radisson Blu Schiphol is al klant. |
+ | afwassers en keukenhulp inhuren | T | Longtail, lage marge, instap naar meer. |
+ 
+diff --git a/shared/routeMeta.ts b/shared/routeMeta.ts
+index 83e6ba1..e33de62 100644
+--- a/shared/routeMeta.ts
++++ b/shared/routeMeta.ts
+@@ -408,6 +408,21 @@ export const ROUTE_META: RouteMeta[] = [
+     priority: "0.85",
+     changefreq: "weekly",
+   },
++  /**
++   * Informatieve tegenhanger van de transactionele inhuurpagina's: welke
++   * contractvorm past, en waarom er geen vast tarief bestaat. Mag niet op
++   * "horeca personeel inhuren" mikken — dat cluster is van
++   * /horeca-personeel-inhuren. Zie docs/PAGINA-REGISTER.md.
++   */
++  {
++    path: "/uitzenden-of-zzp",
++    title: "Uitzendkracht of zzp'er inhuren? Zo kies je | EXTRA",
++    description:
++      "Uitzenden, payroll of eigen personeel: wie is werkgever, wie draagt de loonheffingen af en wat kost het? EXTRA doet alleen uitzenden, iedereen in loondienst.",
++    prerender: true,
++    priority: "0.8",
++    changefreq: "monthly",
++  },
+   {
+     path: "/tijdelijk-horeca-personeel",
+     title: "Tijdelijk horeca personeel | Betaal per uur | EXTRA",
+-- 
+2.43.0
+
+
+From a9a7892194833f160c7987d0d8ea88968b025354 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 15 Oct 2026 13:46:57 +0000
+Subject: [PATCH 4/4] Promptwatch kreeg van elk bezoek hetzelfde Google-IP
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Wrkt meldde op 13 oktober dat Promptwatch sinds de koppeling geen enkel bezoek
+van OpenAI of Perplexity registreert, terwijl robots.txt die bots toelaat en een
+test met hun user-agents gewoon een 200 met de volledige pagina geeft.
+Claude-bezoeken komen wel binnen, maar als "Unverified".
+
+DE OORZAAK, TERUG TE VINDEN IN DE CODE
+
+server/promptwatchLogs.ts stuurde `client_ip: req.ip`. De site draait achter de
+load balancer van Google en die zet in X-Forwarded-For eerst het adres van de
+bezoeker en daarna dat van de doorstuurregel:
+
+    X-Forwarded-For: <bezoeker>, <google>
+
+Express staat in server/index.ts op `trust proxy: 1`. Die instelling telt vanaf
+rechts en slaat één adres over, en komt dus uit op het Google-adres. Promptwatch
+kreeg van élk bezoek hetzelfde adres en kon geen enkele bot verifiëren. Dat
+verklaart precies wat Wrkt ziet: niets van OpenAI en Perplexity, en Claude als
+niet-geverifieerd.
+
+Dit is géén user-agent-filter: de middleware stuurt bewust elk verzoek door en
+laat de crawlerherkenning aan Promptwatch. Dat is dus niet de oorzaak.
+
+DE WIJZIGING
+
+server/clientIp.ts leest het adres dat de load balancer vooraan heeft gezet, met
+terugval op req.ip en daarna de socket. Alleen promptwatchLogs.ts gebruikt het.
+
+Bewust niet: `trust proxy` zelf aanpassen. req.ip wordt ook gebruikt als sleutel
+voor vijf rate limiters en voor de auditlogging op twaalf plekken. Staat die
+instelling verkeerd, dan betekent dat dat álle bezoekers nu één gedeelde
+rate-limit-emmer hebben — mogelijk een groter probleem dan dit — maar ik ga die
+instelling niet op gevoel verzetten. Daarvoor is er nu een meting.
+
+GET /api/admin/proxy-check (alleen voor beheerders) toont req.ip, de ruwe
+X-Forwarded-For, de ontlede keten en een advies: zijn req.ip en het eerste adres
+gelijk, dan staat trust proxy goed; wijken ze af, dan zegt hij op welk getal het
+moet. Eén keer openen op de productie-URL is genoeg; daarna mag de route weg.
+
+Het eerste adres in X-Forwarded-For is door een bezoeker te vervalsen. Dat kan
+hier geen kwaad: de waarde gaat alleen naar Promptwatch, dat er zelf een
+verificatie op doet, en wordt nergens gebruikt voor toegang of limieten. Dat
+staat ook zo in de module.
+
+CONTROLES
+
+clientip:test 24 geslaagd (één daarvan vond een fout in mijn eigen eerste
+versie: een adres in de vorm ::ffff:1.2.3.4 viel ten onrechte af).
+promptwatchlogs:test 60 geslaagd, ongewijzigd. check-seo, register-check en
+check-internal-links alle drie groen.
+
+De tsc-teller is NIET vergeleken: de werkomgeving heeft geen node_modules en npm
+install is er geblokkeerd. Draai tsc en de build in Replit.
+
+Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01LsDsn8VAemAW9V7ofWpEVK
+---
+ package.json              |  1 +
+ server/clientIp.test.ts   | 69 ++++++++++++++++++++++++++++
+ server/clientIp.ts        | 96 +++++++++++++++++++++++++++++++++++++++
+ server/promptwatchLogs.ts |  8 +++-
+ server/routes.ts          | 39 ++++++++++++++++
+ 5 files changed, 212 insertions(+), 1 deletion(-)
+ create mode 100644 server/clientIp.test.ts
+ create mode 100644 server/clientIp.ts
+
+diff --git a/package.json b/package.json
+index 5fcdd20..41e6615 100644
+--- a/package.json
++++ b/package.json
+@@ -46,6 +46,7 @@
+     "cache:test": "tsx server/paginaCache.test.ts",
+     "promptwatchlogs:test": "tsx server/promptwatchLogs.test.ts",
+     "planbordcv:test": "tsx server/planbordCv.test.ts",
++    "clientip:test": "tsx server/clientIp.test.ts",
+     "promptwatch:test": "tsx scripts/promptwatch-test.ts",
+     "aanvraagmails:test": "tsx shared/aanvraagMails.test.ts",
+     "links:test": "tsx scripts/linkHerschrijver.test.ts",
+diff --git a/server/clientIp.test.ts b/server/clientIp.test.ts
+new file mode 100644
+index 0000000..5681d46
+--- /dev/null
++++ b/server/clientIp.test.ts
+@@ -0,0 +1,69 @@
++/**
++ * Tests voor het uitlezen van het bezoekers-IP uit X-Forwarded-For.
++ * Draaien: npm run clientip:test
++ */
++import { clientIp, lijktOpIpAdres, normaliseerIp, ontleedForwardedFor } from "./clientIp";
++
++let gefaald = 0, geslaagd = 0;
++
++function eq(omschrijving: string, gekregen: unknown, verwacht: unknown) {
++  const gelijk = JSON.stringify(gekregen) === JSON.stringify(verwacht);
++  if (!gelijk) {
++    console.log(`    verwacht: ${JSON.stringify(verwacht)}`);
++    console.log(`    gekregen: ${JSON.stringify(gekregen)}`);
++    gefaald++; console.log(`  ✗ ${omschrijving}`);
++  } else { geslaagd++; console.log(`  ✓ ${omschrijving}`); }
++}
++function ok(omschrijving: string, waar: boolean) {
++  if (waar) { geslaagd++; console.log(`  ✓ ${omschrijving}`); }
++  else { gefaald++; console.log(`  ✗ ${omschrijving}`); }
++}
++
++console.log("\nHERKENNEN VAN EEN IP-ADRES\n");
++
++ok("gewoon ipv4", lijktOpIpAdres("192.0.2.10"));
++ok("ipv6", lijktOpIpAdres("2a03:2880:f12f:83:face:b00c::25de"));
++ok("ipv6 tussen blokhaken", lijktOpIpAdres("[2a03:2880::1]"));
++ok("spaties eromheen", lijktOpIpAdres("  192.0.2.10 "));
++ok("lege string niet", !lijktOpIpAdres(""));
++ok("'unknown' niet", !lijktOpIpAdres("unknown"));
++ok("getal boven 255 niet", !lijktOpIpAdres("999.1.1.1"));
++ok("hostnaam niet", !lijktOpIpAdres("bot.openai.com"));
++
++eq("ipv4 in ipv6-jas wordt kaal", normaliseerIp("::ffff:66.249.66.1"), "66.249.66.1");
++eq("gewoon adres blijft", normaliseerIp("66.249.66.1"), "66.249.66.1");
++
++console.log("\nX-FORWARDED-FOR ONTLEDEN\n");
++
++eq("één adres", ontleedForwardedFor("203.0.113.9"), ["203.0.113.9"]);
++eq(
++  "bezoeker gevolgd door google",
++  ontleedForwardedFor("203.0.113.9, 35.191.0.5"),
++  ["203.0.113.9", "35.191.0.5"],
++);
++eq("spaties maken niet uit", ontleedForwardedFor("203.0.113.9,35.191.0.5"), ["203.0.113.9", "35.191.0.5"]);
++eq("meerdere headers worden samengevoegd", ontleedForwardedFor(["203.0.113.9", "35.191.0.5"]), ["203.0.113.9", "35.191.0.5"]);
++eq("onzin valt eruit", ontleedForwardedFor("unknown, 203.0.113.9"), ["203.0.113.9"]);
++eq("ontbrekende header geeft niets", ontleedForwardedFor(undefined), []);
++eq("lege header geeft niets", ontleedForwardedFor(""), []);
++
++console.log("\nHET BEZOEKERSADRES KIEZEN\n");
++
++eq(
++  "de bot, niet de load balancer — dit is de hele bug",
++  clientIp("23.98.142.176, 35.191.0.5", "35.191.0.5", "169.254.1.1"),
++  "23.98.142.176",
++);
++eq(
++  "drie hops: nog steeds de voorste",
++  clientIp("23.98.142.176, 35.191.0.5, 10.0.0.1"),
++  "23.98.142.176",
++);
++eq("zonder header valt hij terug op express", clientIp(undefined, "203.0.113.9"), "203.0.113.9");
++eq("onzin in de header, dan express", clientIp("unknown", "203.0.113.9"), "203.0.113.9");
++eq("daarna de socket", clientIp(undefined, undefined, "203.0.113.9"), "203.0.113.9");
++eq("niets bruikbaars geeft leeg", clientIp(undefined, undefined, undefined), "");
++eq("express met ipv6-jas wordt kaal", clientIp(undefined, "::ffff:203.0.113.9"), "203.0.113.9");
++
++console.log(`\n${geslaagd} geslaagd, ${gefaald} gefaald\n`);
++process.exit(gefaald > 0 ? 1 : 0);
+diff --git a/server/clientIp.ts b/server/clientIp.ts
+new file mode 100644
+index 0000000..60d5599
+--- /dev/null
++++ b/server/clientIp.ts
+@@ -0,0 +1,96 @@
++/**
++ * HET ECHTE IP-ADRES VAN DE BEZOEKER
++ *
++ * Aanleiding: Wrkt meldde op 13 oktober 2026 dat Promptwatch sinds de
++ * koppeling geen enkel bezoek van OpenAI of Perplexity registreert, terwijl
++ * robots.txt die bots toelaat en een handmatige test met hun user-agents
++ * gewoon een 200 met de volledige pagina teruggeeft. Claude-bezoeken komen wél
++ * binnen, maar als "Unverified".
++ *
++ * Promptwatch controleert aan de hand van het IP-adres of een bezoek echt van
++ * die partij komt. Kreeg het het verkeerde adres, dan lukt die verificatie
++ * nooit — precies het beeld dat Wrkt beschrijft.
++ *
++ * En dat is wat er gebeurde. De site draait achter de load balancer van Google
++ * (Replit-deployments draaien daarop). Die zet in X-Forwarded-For het echte
++ * adres van de bezoeker, gevolgd door het adres van de doorstuurregel:
++ *
++ *     X-Forwarded-For: <bezoeker>, <google>
++ *
++ * Express stond op `trust proxy: 1`. Die instelling telt vanaf rechts en slaat
++ * één adres over, en levert dus het Google-adres op in plaats van dat van de
++ * bezoeker. Promptwatch kreeg daardoor van elk bezoek hetzelfde Google-IP.
++ *
++ * Deze module pakt het adres dat de load balancer vooraan heeft gezet. Dat is
++ * bewust iets anders dan req.ip repareren: req.ip wordt ook gebruikt door vijf
++ * rate limiters en door de auditlogging, en dat gedrag wijzig ik niet zonder
++ * eerst te meten hoe de keten er werkelijk uitziet. Daarvoor is
++ * GET /api/admin/proxy-check.
++ *
++ * Let op: het eerste adres in X-Forwarded-For is door een bezoeker te
++ * vervalsen. Dat mag hier, want deze waarde wordt uitsluitend doorgestuurd
++ * naar Promptwatch, dat er zelf een verificatie op doet — een vervalst adres
++ * komt daar simpelweg als niet-geverifieerd binnen. Gebruik deze functie dus
++ * niet voor toegang, limieten of iets anders waar een leugen schade doet.
++ */
++
++/** Een ruwe headerwaarde kan een string of een lijst zijn. */
++export type HeaderWaarde = string | string[] | undefined;
++
++/**
++ * Oppervlakkige controle: ziet dit eruit als een IP-adres?
++ * Geen volledige validatie — we willen alleen voorkomen dat onzin als
++ * "unknown" of een lege string als adres wordt doorgestuurd.
++ */
++export function lijktOpIpAdres(waarde: string): boolean {
++  const kaal = waarde.trim().replace(/^\[|\]$/g, "");
++  if (!kaal) return false;
++  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(kaal)) {
++    return kaal.split(".").every(deel => Number(deel) <= 255);
++  }
++  // IPv6: minstens twee dubbele punten of een geldige compacte notatie.
++  return /^[0-9a-f:]+$/i.test(kaal) && kaal.includes(":");
++}
++
++/** "::ffff:1.2.3.4" → "1.2.3.4". Laat al het andere ongemoeid. */
++export function normaliseerIp(waarde: string): string {
++  const kaal = waarde.trim().replace(/^\[|\]$/g, "");
++  const m = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(kaal);
++  return m ? m[1] : kaal;
++}
++
++/**
++ * Alle adressen uit X-Forwarded-For, van links naar rechts, zonder poorten
++ * en zonder lege waarden. Meerdere headers worden samengevoegd.
++ */
++export function ontleedForwardedFor(header: HeaderWaarde): string[] {
++  const ruw = Array.isArray(header) ? header.join(",") : (header ?? "");
++  return ruw
++    .split(",")
++    .map(deel => normaliseerIp(deel))
++    .filter(deel => lijktOpIpAdres(deel));
++}
++
++/**
++ * Het adres van de bezoeker zelf: het eerste adres dat de load balancer in
++ * X-Forwarded-For heeft gezet. Is die header er niet of staat er onzin in, dan
++ * valt hij terug op wat Express ervan maakt, en daarna op de socket.
++ */
++export function clientIp(
++  forwardedFor: HeaderWaarde,
++  expressIp?: string | null,
++  socketIp?: string | null,
++): string {
++  const keten = ontleedForwardedFor(forwardedFor);
++  if (keten.length > 0) return keten[0];
++  // Eerst normaliseren, dan pas controleren: "::ffff:203.0.113.9" is een geldig
++  // adres maar haalt de controle in die vorm niet, omdat het punten én dubbele
++  // punten bevat. Andersom viel een adres uit Node (dat die vorm vaak heeft)
++  // ten onrechte af.
++  for (const kandidaat of [expressIp, socketIp]) {
++    if (!kandidaat) continue;
++    const kaal = normaliseerIp(kandidaat);
++    if (lijktOpIpAdres(kaal)) return kaal;
++  }
++  return "";
++}
+diff --git a/server/promptwatchLogs.ts b/server/promptwatchLogs.ts
+index ab999ce..6112fd5 100644
+--- a/server/promptwatchLogs.ts
++++ b/server/promptwatchLogs.ts
+@@ -39,6 +39,8 @@ import fs from "fs";
+ import path from "path";
+ import os from "os";
+ 
++import { clientIp } from "./clientIp";
++
+ // ── Types ────────────────────────────────────────────────────────────────
+ 
+ /** Eén event in het formaat dat Promptwatch verwacht. Alle velden moeten
+@@ -109,7 +111,11 @@ export function eventVanRequest(
+       : Array.isArray(contentType) ? String(contentType[0] ?? "")
+       : contentType == null ? ""
+       : String(contentType),
+-    client_ip: req.ip || "",
++    // req.ip is hier niet bruikbaar: achter de load balancer van Google levert
++    // dat met `trust proxy: 1` het Google-adres op in plaats van dat van de
++    // bezoeker, waardoor Promptwatch geen enkele bot kon verifiëren. Zie de
++    // toelichting in server/clientIp.ts.
++    client_ip: clientIp(req.headers["x-forwarded-for"], req.ip, (req as any).socket?.remoteAddress),
+     hostname: req.hostname || eersteHeader(req.headers.host)?.split(":")[0] || "",
+     user_agent: eersteHeader(req.headers["user-agent"]) || "",
+     referrer: eersteHeader(req.headers.referer) ?? eersteHeader(req.headers.referrer) ?? null,
+diff --git a/server/routes.ts b/server/routes.ts
+index 9071f56..133951d 100644
+--- a/server/routes.ts
++++ b/server/routes.ts
+@@ -9172,6 +9172,45 @@ export async function registerRoutes(app: Express): Promise<Server> {
+   });
+ 
+   // ─── Staffing requests (admin) ───────────────────────────────────────────
++  /**
++   * Hoe ziet de proxyketen er in productie werkelijk uit?
++   *
++   * Nodig om `trust proxy` goed te kunnen zetten. Die staat nu op 1, en achter
++   * de load balancer van Google levert dat vermoedelijk het Google-adres op in
++   * plaats van dat van de bezoeker. Dat raakt meer dan Promptwatch alleen: vijf
++   * rate limiters gebruiken req.ip als sleutel, en als die voor iedereen
++   * hetzelfde is, delen alle bezoekers één limiet. De auditlogging slaat dan
++   * ook een nutteloos adres op.
++   *
++   * Ik wil dat niet op gevoel aanpassen. Open deze route één keer als beheerder
++   * en vergelijk `expressIp` met het eerste adres in `forwardedForKeten`:
++   *
++   *   - zijn ze gelijk  → trust proxy staat goed, er is niets aan de hand;
++   *   - zijn ze anders  → zet trust proxy op het aantal adressen in de keten.
++   *
++   * Daarna mag deze route weg. Hij toont alleen gegevens over het verzoek van
++   * de beheerder zelf, geen gegevens van bezoekers.
++   */
++  app.get("/api/admin/proxy-check", adminMiddleware, async (req: Request, res: Response) => {
++    const { clientIp, ontleedForwardedFor } = await import("./clientIp");
++    const keten = ontleedForwardedFor(req.headers["x-forwarded-for"]);
++    res.json({
++      expressIp: req.ip ?? null,
++      socketIp: (req as any).socket?.remoteAddress ?? null,
++      forwardedForRuw: req.headers["x-forwarded-for"] ?? null,
++      forwardedForKeten: keten,
++      aantalHops: keten.length,
++      watNaarPromptwatchGaat: clientIp(req.headers["x-forwarded-for"], req.ip, (req as any).socket?.remoteAddress),
++      trustProxyInstelling: req.app.get("trust proxy fn") ? "gezet" : "niet gezet",
++      advies:
++        keten.length === 0
++          ? "Geen X-Forwarded-For gezien. Draai je lokaal? Herhaal dit op de productie-URL."
++          : req.ip === keten[0]
++            ? "trust proxy staat goed: req.ip is het adres van de bezoeker."
++            : `req.ip wijkt af van het eerste adres in de keten. Zet trust proxy op ${keten.length}.`,
++    });
++  });
++
+   app.get("/api/admin/staffing-requests", adminMiddleware, async (_req: Request, res: Response) => {
+     try {
+       const { staffingRequests } = await import("@shared/schema");
+-- 
+2.43.0
+
