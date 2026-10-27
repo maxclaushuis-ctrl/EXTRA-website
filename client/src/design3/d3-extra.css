@@ -1,0 +1,285 @@
+/* Aanvullingen op d3.css die niet in de mock-up stonden: het menu, de
+   formulierstatussen en de basis van de wrapper. Alles onder .d3. */
+
+.d3.d3{min-height:100vh;position:relative}
+.d3 main{display:block}
+/* De oude basisstijl zet Poppins op alle koppen; in design 3.0 erven ze het lettertype. */
+.d3 :where(h1,h2,h3,h4,h5,h6){font-family:inherit}
+
+/* ── Hoofdmenu ── (de opmaak van het uitklapmenu en het mobiele menu komt uit menu.css in d3.css) */
+.d3 .hdr .nav{display:flex;align-items:center}
+@media (max-width:760px){.d3 .hdr .nav,.d3 .hdr a.taal{display:none}}
+.d3 .hdr a.taal{opacity:.9}
+.d3 .hdr a.taal:hover{opacity:1;text-decoration:underline;text-underline-offset:4px}
+.d3 .nv-mob-taal{display:block;padding:18px 0;font-size:17px;color:rgba(248,247,244,.8)}
+.d3 .nv-mob .mn-kol{margin-bottom:4px}
+@media (min-width:761px){.d3 .nv-mob{display:none}}
+
+/* ── Formulieren ── */
+.d3 .form-fout{grid-column:1/-1;font-size:14px;color:#8a2a1f;background:#fbe9e6;border-radius:12px;padding:10px 14px}
+.d3 .donker .form-fout,.d3 .slot2 .form-fout{color:#8a2a1f}
+.d3 .form-klaar{display:flex;flex-direction:column;gap:8px;padding:6px 0}
+.d3 .form-klaar b{font-size:22px;letter-spacing:-.03em}
+.d3 .form-klaar span{font-size:15px;opacity:.8}
+.d3 .av-form .form-klaar,.d3 .av-form .form-fout{grid-column:1/-1}
+.d3 button[disabled]{opacity:.6;cursor:wait}
+.d3 .verborgen{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+
+/* Tailwind kent een utility .ring (box-shadow); de ring om de cirkel heet in de mock-up ook zo. */
+.d3 svg.ring{box-shadow:none}
+
+/* ── Aanmelden en personeel aanvragen (levering 3) ── */
+.d3.css-aanvraag .am-stap{display:grid;gap:26px}
+.d3.css-aanvraag .veld select{width:100%;font:inherit;font-size:16px;color:var(--espresso);background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2337352C' stroke-width='2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 12px center/18px;border:1.5px solid var(--lijn-sterk);border-radius:12px;padding:13px 40px 13px 14px;appearance:none;-webkit-appearance:none;transition:border-color .2s}
+.d3.css-aanvraag .veld select:focus{outline:none;border-color:var(--espresso)}
+.d3.css-aanvraag .veld select:invalid{color:var(--tekst-2)}
+.d3.css-aanvraag .veld.fout select{border-color:#a13d2d;background-color:#fdf4f2}
+.d3.css-aanvraag .am-tel{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px}
+.d3.css-aanvraag .am-land{position:relative;display:flex;align-items:center;gap:6px;border:1.5px solid var(--lijn-sterk);border-radius:12px;background:#fff;padding:0 30px 0 14px;font-size:16px;font-weight:600}
+.d3.css-aanvraag .am-land::after{content:"";position:absolute;right:12px;top:50%;width:7px;height:7px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:translateY(-70%) rotate(45deg)}
+.d3.css-aanvraag .am-land select{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;font-size:16px}
+.d3.css-aanvraag .am-land:focus-within{border-color:var(--espresso)}
+.d3.css-aanvraag .veld.fout .am-land{border-color:#a13d2d}
+.d3.css-aanvraag .am-fout{font-size:13px;font-weight:600;color:#a13d2d;margin:10px 0 0}
+.d3.css-aanvraag .am-noot{font-size:14px;line-height:1.5;color:var(--tekst-2);margin:10px 0 0}
+.d3.css-aanvraag .am-noot a{text-decoration:underline;font-weight:600;color:var(--espresso)}
+.d3.css-aanvraag .am-upload{position:relative}
+.d3.css-aanvraag .am-upload.gekozen{border-style:solid;border-color:var(--espresso);background:#fff}
+.d3.css-aanvraag .am-upload .ic{width:26px;height:26px}
+.d3.css-aanvraag .am-volgende{list-style:none;counter-reset:v;display:grid;gap:12px;margin:0;padding:0}
+.d3.css-aanvraag .am-volgende li{counter-increment:v;display:grid;grid-template-columns:28px 1fr;gap:12px;font-size:15px;line-height:1.5;color:var(--tekst-2)}
+.d3.css-aanvraag .am-volgende li::before{content:counter(v);width:28px;height:28px;border-radius:50%;background:var(--rose);color:var(--espresso);font-weight:700;font-size:13px;display:inline-flex;align-items:center;justify-content:center}
+.d3.css-aanvraag .am-melding h2{font-size:clamp(28px,2.6vw,38px);letter-spacing:-.04em}
+.d3.css-aanvraag .am-melding p{font-size:17px;line-height:1.55;color:var(--tekst-2);margin:0}
+.d3.css-aanvraag .am-knoppen{flex-wrap:wrap}
+.d3.css-aanvraag .am-knoppen .knop.lijn{min-height:60px}
+.d3.css-aanvraag .am-klaar .am-check{list-style:none;display:flex;justify-content:center;flex-wrap:wrap;gap:10px;margin:0 0 26px;padding:0}
+.d3.css-aanvraag .am-check li{display:inline-flex;align-items:center;gap:8px;font-size:14px;font-weight:650;padding:8px 14px;border-radius:99px;background:#fff;color:var(--tekst-2)}
+.d3.css-aanvraag .am-check li.ja{color:var(--espresso);background:var(--rose)}
+.d3.css-aanvraag .am-check .ic{width:16px;height:16px}
+.d3.css-aanvraag .am-klaar .am-volgende{text-align:left;max-width:30em;margin:0 auto 30px}
+.d3.css-aanvraag .am-af h2{margin-top:0}
+@media (max-width:760px){
+  .d3.css-aanvraag .am-stap{gap:22px}
+  .d3.css-aanvraag .am-knoppen .knop.lijn{min-height:52px}
+}
+
+/* Cv uploaden (/cv-upload), mock-up cv-upload.html */
+.d3.css-aanvraag .cv-kaart{display:grid;gap:22px}
+.d3.css-aanvraag .cv-kop{font-size:clamp(28px,2.6vw,36px);letter-spacing:-.045em;line-height:1.05;margin:0}
+.d3.css-aanvraag .cv-tekst{margin:0;color:var(--tekst-2);font-size:16px;line-height:1.6}
+.d3.css-aanvraag .cv-bestand{display:flex;align-items:center;gap:14px;border:1.5px solid var(--espresso);border-radius:18px;padding:16px 18px;background:#fff}
+.d3.css-aanvraag .cv-bestand .doc{flex:none;width:44px;height:52px;border-radius:8px;background:var(--offwhite);border:1.5px solid var(--lijn-sterk);display:flex;align-items:flex-end;justify-content:center;padding-bottom:7px;font-size:10px;font-weight:800;letter-spacing:.06em}
+.d3.css-aanvraag .cv-bestand>div{min-width:0;flex:1}
+.d3.css-aanvraag .cv-bestand b{display:block;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.d3.css-aanvraag .cv-bestand span{font-size:13px;color:var(--tekst-2)}
+.d3.css-aanvraag .cv-bestand button{margin-left:auto;flex:none;background:none;border:0;font:inherit;font-size:14px;font-weight:650;text-decoration:underline;text-underline-offset:3px;cursor:pointer;color:var(--espresso)}
+.d3.css-aanvraag .cv-fout{display:flex;gap:10px;align-items:flex-start;border-radius:14px;padding:12px 14px;background:#F9E3E1;border:1px solid #E6B3AE;font-size:14px;line-height:1.5}
+.d3.css-aanvraag .cv-balk{height:8px;border-radius:99px;background:var(--offwhite);overflow:hidden}
+.d3.css-aanvraag .cv-balk i{display:block;height:100%;width:62%;border-radius:inherit;background:var(--espresso);animation:cvb 1.6s ease-in-out infinite alternate}
+@keyframes cvb{from{width:18%}to{width:86%}}
+@media (prefers-reduced-motion:reduce){.d3.css-aanvraag .cv-balk i{animation:none}}
+.d3.css-aanvraag .cv-kaart button.knop,.d3.css-aanvraag .cv-midden button.knop{font-family:inherit}
+.d3.css-aanvraag .cv-knop{width:100%;justify-content:center}
+.d3.css-aanvraag .cv-knop[disabled]{opacity:.35;cursor:not-allowed}
+.d3.css-aanvraag .cv-icoon{width:64px;height:64px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--offwhite);border:1.5px solid var(--espresso);margin:0 auto}
+.d3.css-aanvraag .cv-icoon svg{width:28px;height:28px}
+.d3.css-aanvraag .cv-midden{text-align:center;display:grid;gap:16px;justify-items:center;padding:12px 4px}
+.d3.css-aanvraag .cv-midden .cv-tekst{max-width:26em}
+.d3.css-aanvraag .cv-rij{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
+.d3.css-aanvraag .cv-privacy{font-size:13px;color:var(--tekst-2);margin:0}
+.d3.css-aanvraag .cv-privacy a{text-decoration:underline}
+.d3.css-aanvraag #cv .am-vink{background:var(--offwhite);border:1.5px solid var(--espresso)}
+.d3.css-aanvraag .cv-veilig{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--tekst-2);margin:0}
+.d3.css-aanvraag .cv-verborgen{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.d3.css-aanvraag .cv-vink{background:var(--offwhite);border:1.5px solid var(--espresso)}
+
+/* Sollicitatieformulier (/sollicitatieformulier, intern), mock-up sollicitatieformulier.html.
+   De pagina gebruikt geen Shell en ook niet de klasse .d3: de reset van design 3.0
+   (marge en padding op 0 voor alles) zou de Tailwind-opmaak van de vele velden
+   binnen het formulier wissen. Daarom staan de basis (kleuren, letter, knop)
+   hier apart, onder .sf. */
+.sf.sf{--espresso:#37352C;--espresso-2:#45433A;--offwhite:#F8F7F4;--rose:#EBD0E4;--pistachio:#CEDBBC;--sky:#C7DFF4;--tekst-2:#5F5D54;--lijn:rgba(55,53,44,.14);--lijn-sterk:rgba(55,53,44,.3);--accent:var(--rose);--r:14px;font-family:"Jakarta",system-ui,sans-serif;color:var(--espresso);-webkit-font-smoothing:antialiased}
+.sf.sf[data-sector="logistiek"]{--accent:var(--pistachio)}
+.sf.sf[data-sector="algemeen"]{--accent:#FAF9F4}
+.sf.sf .ic{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.sf.sf .eyebrow{display:inline-flex;align-items:center;gap:10px;font-size:14px;font-weight:600}
+.sf.sf .eyebrow::before{content:"";width:10px;height:10px;border-radius:50%;background:currentColor}
+.sf.sf .knop{display:inline-flex;align-items:center;justify-content:center;gap:10px;height:56px;padding:0 26px;border-radius:var(--r);font-weight:650;font-size:16px;border:1.5px solid var(--espresso);white-space:nowrap;cursor:pointer;transition:background-color .25s,color .25s,transform .25s cubic-bezier(.2,.8,.2,1)}
+.sf.sf .knop svg{width:18px;height:18px;transition:transform .3s cubic-bezier(.2,.8,.2,1)}
+.sf.sf .knop.vol{background:var(--espresso);color:var(--offwhite)}
+.sf.sf .knop.vol svg{stroke:currentColor;fill:none;stroke-width:1.8}
+.sf.sf .knop.lijn{color:var(--espresso);background:#fff}
+.sf.sf .knop:active{transform:scale(.97)}
+.sf.sf .sf-rij h1,.sf.sf .sf-kop h2,.sf.sf .sf-klaar h1{font-weight:800}
+.sf.sf .sf-inhoud input:not([type=checkbox]):not([type=radio]):not([type=file]),.sf.sf .sf-inhoud textarea,.sf.sf .sf-inhoud button[role=combobox]{padding:12px 14px;min-height:52px}
+.sf.sf{min-height:100vh;background:var(--offwhite)}
+.sf.sf button{font-family:inherit}
+.sf.sf .sf-balk{position:sticky;top:0;z-index:20;background:var(--espresso);color:var(--offwhite)}
+.sf.sf .sf-balk .w{max-width:1080px;margin:0 auto;padding:14px 24px 12px}
+.sf.sf .sf-rij{display:flex;align-items:center;gap:16px}
+.sf.sf .sf-rij img{height:26px;width:auto}
+.sf.sf .sf-rij>i{width:1px;height:22px;background:rgba(248,247,244,.3)}
+.sf.sf .sf-rij h1,.sf.sf .sf-rij .sf-titel{font-size:16px;font-weight:650;letter-spacing:0;line-height:1.2;margin:0}
+.sf.sf .sf-teller{margin-left:auto;font-size:14px;opacity:.75;white-space:nowrap}
+.sf.sf .sf-voortgang{display:flex;gap:6px;margin-top:12px}
+.sf.sf .sf-voortgang b{flex:1;height:5px;border-radius:99px;background:rgba(248,247,244,.18);transition:background .3s}
+.sf.sf .sf-voortgang b.klaar{background:var(--accent)}
+.sf.sf .sf-voortgang b.nu{background:var(--offwhite)}
+.sf.sf[data-sector="algemeen"] .sf-voortgang b.klaar{background:rgba(248,247,244,.6)}
+.sf.sf .sf-main{display:block;max-width:1080px;margin:0 auto;padding:28px 24px 80px}
+.sf.sf .sf-kaart{background:#fff;border-radius:28px;box-shadow:0 30px 60px -40px rgba(55,53,44,.35)}
+.sf.sf .sf-kop{padding:30px 40px 0}
+.sf.sf .sf-kop h2{font-size:clamp(28px,3vw,40px);letter-spacing:-.045em;line-height:1.05;margin:10px 0 0}
+.sf.sf .sf-tip{margin:14px 40px 0;font-size:14px;color:var(--tekst-2)}
+.sf.sf .sf-tip a,.sf.sf .sf-link{color:var(--espresso);font-weight:650;text-decoration:underline;text-underline-offset:3px;background:none;border:0;cursor:pointer}
+.sf.sf .sf-melding{margin:18px 40px 0;border-radius:14px;padding:12px 16px;font-size:14px;display:flex;align-items:flex-start;justify-content:flex-start;gap:12px}
+.sf.sf .sf-info{background:var(--offwhite);border:1px solid #E4E0D8;justify-content:space-between;align-items:center}
+.sf.sf .sf-fout{background:#F9E3E1;border:1px solid #E6B3AE;color:var(--espresso)}
+.sf.sf .sf-fout ul{margin:4px 0 0;padding-left:18px}
+.sf.sf .sf-inhoud{padding:28px 40px 8px;display:grid;gap:28px}
+.sf.sf .sf-inhoud label,.sf.sf .sf-inhoud .font-semibold.text-gray-800{color:var(--espresso)}
+.sf.sf .sf-inhoud input:not([type=checkbox]):not([type=radio]):not([type=file]),.sf.sf .sf-inhoud textarea,.sf.sf .sf-inhoud button[role=combobox]{font-family:inherit;font-size:16px;color:var(--espresso);background:#fff;border:1.5px solid var(--lijn-sterk);border-radius:12px;box-shadow:none}
+.sf.sf .sf-inhoud input:not([type=checkbox]):not([type=radio]):not([type=file]):focus,.sf.sf .sf-inhoud textarea:focus,.sf.sf .sf-inhoud button[role=combobox]:focus{outline:none;border-color:var(--espresso);--tw-ring-shadow:0 0 #0000}
+.sf.sf div:has(>.sf-chip){display:flex;flex-wrap:wrap;gap:8px}
+.sf.sf div:has(>.sf-chip)>*{margin:0!important}
+.sf.sf .sf-chip{display:inline-flex;align-items:center;gap:8px;min-height:44px;border:1.5px solid var(--lijn-sterk);border-radius:99px;padding:9px 16px;font-size:15px;font-weight:650;line-height:1.25;text-align:left;background:#fff;color:var(--espresso);cursor:pointer;transition:background .2s,border-color .2s}
+.sf.sf .sf-chip:hover{border-color:var(--espresso)}
+.sf.sf .sf-chip.aan{background:var(--accent);border-color:var(--espresso)}
+.sf.sf[data-sector="algemeen"] .sf-chip.aan{background:var(--espresso);color:var(--offwhite)}
+.sf.sf .sf-chip.vink.aan::before{content:"";width:12px;height:7px;border-left:2px solid currentColor;border-bottom:2px solid currentColor;transform:translateY(-2px) rotate(-45deg)}
+.sf.sf .sf-chip:focus-visible,.sf.sf .sf-ster:focus-visible{outline:2px solid var(--espresso);outline-offset:2px}
+.sf.sf .sf-sterren{display:flex;gap:6px;flex-wrap:wrap}
+.sf.sf .sf-sterren.fout .sf-ster:not(.aan){border-color:#E6B3AE;background:#FDF4F2}
+.sf.sf .sf-ster{width:46px;height:46px;border-radius:12px;border:1.5px solid var(--lijn-sterk);background:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;color:var(--lijn-sterk);padding:0}
+.sf.sf .sf-ster svg{width:22px;height:22px;fill:currentColor}
+.sf.sf .sf-ster.aan{background:var(--accent);border-color:var(--espresso);color:var(--espresso)}
+.sf.sf[data-sector="algemeen"] .sf-ster.aan{background:var(--espresso);color:var(--offwhite)}
+.sf.sf .sf-nav{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;padding:24px 40px 32px;margin-top:12px;border-top:1px solid var(--lijn)}
+.sf.sf .sf-nav .knop.lijn{background:#fff}
+.sf.sf .sf-nav .knop[disabled]{opacity:.35;cursor:not-allowed}
+.sf.sf .sf-nav .knop svg{width:18px;height:18px}
+.sf.sf .sf-opslaan{display:grid;justify-items:end;gap:10px}
+.sf.sf .sf-opslaan .sf-melding{margin:0}
+.sf.sf .sf-klaar{text-align:center;padding:56px 32px;display:grid;justify-items:center;gap:14px;max-width:560px;margin:40px auto 0}
+.sf.sf .sf-klaar h1{font-size:40px;letter-spacing:-.05em;margin:6px 0 0;line-height:1}
+.sf.sf .sf-klaar p{margin:0 0 10px;color:var(--tekst-2)}
+.sf.sf .sf-vink{width:64px;height:64px;border-radius:50%;background:var(--accent);border:1.5px solid var(--espresso);display:flex;align-items:center;justify-content:center}
+.sf.sf .sf-vink .ic{width:26px;height:26px}
+@media (max-width:760px){
+  .sf.sf .sf-kop{padding:24px 20px 0}.sf.sf .sf-inhoud{padding:22px 20px 4px}.sf.sf .sf-nav{padding:20px}
+  .sf.sf .sf-tip,.sf.sf .sf-melding{margin-left:20px;margin-right:20px}
+  .sf.sf .sf-main{padding:16px 12px 60px}
+  .sf.sf .sf-rij{gap:12px}.sf.sf .sf-rij h1{font-size:14px}.sf.sf .sf-rij img{height:22px}.sf.sf .sf-teller{font-size:13px}
+  .sf.sf .sf-nav .knop{width:auto;flex:1}
+}
+.sf.sf h1,.sf.sf h2,.sf.sf h3{font-family:inherit}
+.sf.sf .sf-inhoud input.pl-11{padding-left:44px}
+
+/* Over EXTRA: hero met de echte teamfoto. Lichte gevel, dus extra overloop
+   links voor de leesbaarheid; op mobiel staat de foto als blok boven de tekst
+   zodat de gezichten niet achter de kop vallen. */
+.d3.css-pagina .ihero.met-foto.ih-team .ih-foto::after{background:linear-gradient(180deg,rgba(55,53,44,.55) 0%,rgba(55,53,44,0) 22%,rgba(55,53,44,.15) 38%,rgba(55,53,44,.78) 62%,var(--espresso) 100%)}
+@media (max-width:720px){
+  .d3.css-pagina .ihero.met-foto.ih-team{display:block;min-height:0;background:var(--espresso)}
+  .d3.css-pagina .ihero.met-foto.ih-team .ih-foto{position:relative;inset:auto;height:auto;aspect-ratio:1/1}
+  .d3.css-pagina .ihero.met-foto.ih-team .ih-foto img{object-position:56% 50%!important}
+  .d3.css-pagina .ihero.met-foto.ih-team .ih-foto::after{background:linear-gradient(180deg,rgba(55,53,44,.55) 0%,rgba(55,53,44,0) 28%,rgba(55,53,44,0) 70%,var(--espresso) 100%)}
+  .d3.css-pagina .ihero.met-foto.ih-team .w{padding-top:8px}
+}
+
+/* Functiekaarten in de carrousel: knop altijd onderaan, zodat hij op elke
+   kaart op dezelfde hoogte staat, ook als de tekst of de tags langer zijn. */
+.d3.css-hotels .fslide .fonder{flex:1 1 auto;grid-template-rows:1fr auto;align-items:start}
+.d3.css-hotels .fslide .frechts{align-self:end}
+
+/* Samenwerken op de branchepagina: knop in de kleur van de branche (hotels roze) */
+.d3 #samenwerken .knop.vol{background:var(--accent);border-color:var(--accent);color:var(--espresso)}
+
+/* Scorekaarten los onder de functies (zonder de favorietenpoule eronder): geen schuifkaart-rand */
+.d3.css-hotels .scores.los{border-radius:0;box-shadow:none}
+.d3.css-hotels .functies2 + .scores.los{padding-top:40px}
+
+/* Telefoonnummer in de hero: op desktop gewone tekst, alleen op mobiel klikbaar om direct te bellen */
+@media (min-width:761px){.d3.css-hotels .hhot-knoppen .hero-tel{text-decoration:none;pointer-events:none;cursor:text}}
+
+/* Klantportaal: tabbladen links, voorbeeldscherm rechts */
+.d3.css-hotels .portaal{background:var(--offwhite);padding-top:40px}
+.d3.css-hotels .pt-grid{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:48px;align-items:start;margin-top:64px}
+.d3.css-hotels .pt-lijst{display:grid;border-top:1px solid var(--lijn-sterk)}
+.d3.css-hotels .pt-tab{all:unset;box-sizing:border-box;cursor:pointer;display:grid;grid-template-columns:44px minmax(0,1fr);gap:12px;padding:22px 4px 22px 0;border-bottom:1px solid var(--lijn-sterk);color:var(--tekst-2);transition:color .2s}
+.d3.css-hotels .pt-tab b{display:block;font-size:clamp(20px,1.8vw,26px);font-weight:800;letter-spacing:-.035em;color:var(--espresso);opacity:.55;transition:opacity .2s}
+.d3.css-hotels .pt-tab>span>span{display:block;margin-top:6px;font-size:15px;line-height:1.5;max-height:0;overflow:hidden;opacity:0;transition:max-height .35s,opacity .3s}
+.d3.css-hotels .pt-nr{font-size:13px;font-weight:700;padding-top:7px;color:var(--tekst-2)}
+.d3.css-hotels .pt-tab[aria-selected="true"] b{opacity:1}
+.d3.css-hotels .pt-tab[aria-selected="true"]>span>span{max-height:120px;opacity:1}
+.d3.css-hotels .pt-tab[aria-selected="true"] .pt-nr{color:var(--espresso)}
+.d3.css-hotels .pt-tab[aria-selected="true"] .pt-nr::after{content:"";display:block;width:22px;height:3px;border-radius:3px;background:var(--accent);margin-top:8px;box-shadow:inset 0 0 0 1px rgba(55,53,44,.15)}
+.d3.css-hotels .pt-tab:hover b{opacity:1}
+.d3.css-hotels .pt-tab:focus-visible{outline:2px solid var(--espresso);outline-offset:4px;border-radius:6px}
+.d3.css-hotels .pt-scherm{background:var(--accent);border-radius:var(--rr);padding:clamp(16px,2.4vw,32px);position:sticky;top:110px}
+.d3.css-hotels .pt-balk{display:flex;align-items:center;gap:6px;padding:0 4px 12px;font-size:12.5px;font-weight:600;color:var(--espresso)}
+.d3.css-hotels .pt-balk i{width:9px;height:9px;border-radius:50%;background:rgba(55,53,44,.25)}
+.d3.css-hotels .pt-balk span{margin-left:8px;opacity:.75}
+.d3.css-hotels .pt-in{background:#fff;border-radius:18px;padding:20px;box-shadow:0 30px 60px -30px rgba(55,53,44,.45);min-height:380px;display:flex;flex-direction:column}
+.d3.css-hotels .pt-paneel{flex:1}
+.d3.css-hotels .pt-kop{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding-bottom:14px;border-bottom:1px solid var(--lijn)}
+.d3.css-hotels .pt-kop b{font-size:18px;font-weight:800;letter-spacing:-.03em}
+.d3.css-hotels .pt-kop>span:nth-child(2){font-size:13px;color:var(--tekst-2)}
+.d3.css-hotels .pt-knop,.d3.css-hotels .pt-som{margin-left:auto}
+.d3.css-hotels .pt-knop{background:var(--espresso);color:var(--offwhite);font-size:12.5px;font-weight:700;padding:8px 12px;border-radius:10px}
+.d3.css-hotels .pt-som{font-size:20px;font-weight:800;letter-spacing:-.03em}
+.d3.css-hotels .pt-kop .pt-st{margin-left:auto}
+.d3.css-hotels .pt-rijen{list-style:none;margin:0;padding:0}
+.d3.css-hotels .pt-rijen li{display:grid;grid-template-columns:54px minmax(0,1fr) auto auto;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--lijn);font-size:14px}
+.d3.css-hotels .pt-rijen li:last-child{border-bottom:0}
+.d3.css-hotels .pt-rijen b{display:block;font-weight:700}
+.d3.css-hotels .pt-rijen small{display:block;font-size:12px;color:var(--tekst-2)}
+.d3.css-hotels .pt-dag{font-weight:700;font-size:13px;color:var(--tekst-2)}
+.d3.css-hotels .pt-bezet{font-weight:700;font-variant-numeric:tabular-nums}
+.d3.css-hotels .pt-st{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;padding:4px 9px;border-radius:7px;white-space:nowrap}
+.d3.css-hotels .pt-st::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.d3.css-hotels .pt-st.goed{background:#EEF3E7;color:#456B2E}
+.d3.css-hotels .pt-st.letop{background:#FBF1DC;color:#8A6414}
+.d3.css-hotels .pt-score-kop,.d3.css-hotels .pt-scores li{display:grid;grid-template-columns:minmax(0,1.6fr) repeat(4,minmax(0,.7fr)) minmax(0,1.1fr);gap:8px;align-items:center}
+.d3.css-hotels .pt-score-kop{padding:12px 0 6px;font-size:10px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;color:var(--tekst-2)}
+.d3.css-hotels .pt-scores small.fav{color:var(--espresso);font-weight:700}
+.d3.css-hotels .pt-sm{width:24px;height:24px;border-radius:50%;border:1.5px solid var(--lijn-sterk);position:relative}
+.d3.css-hotels .pt-sm.hi{background:var(--accent);border-color:var(--espresso)}
+.d3.css-hotels .pt-sm.mid{background:var(--offwhite);border-color:var(--espresso)}
+.d3.css-hotels .pt-sm.hi::after,.d3.css-hotels .pt-sm.mid::after{content:"";position:absolute;left:6px;right:6px;bottom:6px;height:4px;border-bottom:1.5px solid var(--espresso);border-radius:0 0 8px 8px}
+.d3.css-hotels .pt-sm.mid::after{height:0;bottom:8px;border-radius:0}
+.d3.css-hotels .pt-ster{letter-spacing:1px;color:var(--espresso);font-size:14px;white-space:nowrap}
+.d3.css-hotels .pt-ster i{font-style:normal;opacity:.2}
+.d3.css-hotels .pt-ster.leeg{opacity:.2}
+.d3.css-hotels .pt-fact li{grid-template-columns:minmax(0,1fr) auto auto auto}
+.d3.css-hotels .pt-bedrag{font-weight:700;font-variant-numeric:tabular-nums}
+.d3.css-hotels .pt-acties{display:flex;gap:6px}
+.d3.css-hotels .pt-mini{font-size:12px;font-weight:700;padding:6px 10px;border-radius:9px;border:1px solid var(--lijn-sterk);white-space:nowrap}
+.d3.css-hotels .pt-mini.vol{background:var(--espresso);border-color:var(--espresso);color:var(--offwhite)}
+.d3.css-hotels .pt-docs li{grid-template-columns:34px minmax(0,1fr) auto}
+.d3.css-hotels .pt-doc{width:30px;height:36px;border-radius:5px;background:var(--offwhite);border:1.5px solid var(--espresso);position:relative}
+.d3.css-hotels .pt-doc::before,.d3.css-hotels .pt-doc::after{content:"";position:absolute;left:6px;right:6px;height:1.5px;background:var(--espresso);top:13px}
+.d3.css-hotels .pt-doc::after{top:20px;right:10px}
+.d3.css-hotels .pt-noot{margin-top:12px;font-size:11.5px;color:var(--tekst-2);text-align:right}
+.d3.css-hotels .pt-extra{list-style:none;display:flex;flex-wrap:wrap;gap:10px 28px;margin:40px 0 0;padding:0;font-weight:650}
+.d3.css-hotels .pt-extra li{display:flex;align-items:center;gap:8px}
+.d3.css-hotels .pt-extra .ic{width:18px;height:18px;padding:3px;border-radius:50%;background:var(--accent)}
+@media (max-width:900px){
+  .d3.css-hotels .pt-grid{grid-template-columns:minmax(0,1fr);gap:28px;margin-top:40px}
+  .d3.css-hotels .pt-scherm{position:static;padding:12px;border-radius:22px}
+  .d3.css-hotels .pt-in{padding:14px;min-height:0}
+  .d3.css-hotels .pt-score-kop{display:none}
+  .d3.css-hotels .pt-scores li{grid-template-columns:minmax(0,1fr) repeat(4,24px);row-gap:6px}
+  .d3.css-hotels .pt-scores .pt-ster{grid-column:1/-1}
+  .d3.css-hotels .pt-rijen li{grid-template-columns:44px minmax(0,1fr) auto}
+  .d3.css-hotels .pt-rijen li .pt-st{grid-column:2/-1;justify-self:start}
+  .d3.css-hotels .pt-fact li{grid-template-columns:minmax(0,1fr) auto}
+  .d3.css-hotels .pt-fact .pt-acties{grid-column:1/-1}
+  .d3.css-hotels .pt-docs li{grid-template-columns:34px minmax(0,1fr) auto}
+}
+@media (prefers-reduced-motion:reduce){.d3.css-hotels .pt-tab>span>span{transition:none}}
+
+/* Team: vijf kaarten naast elkaar (Max, Eveline, Charlotte, Lea, Tommy) */
+@media (min-width:1101px){.d3.css-pagina .tm-grid{grid-template-columns:repeat(5,minmax(0,1fr))}}
+@media (min-width:761px) and (max-width:1100px){.d3.css-pagina .tm-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}

@@ -97,6 +97,7 @@ const REDIRECT_MAP: Record<string, string> = {
   "/hotel-personeel-amsterdam":         "/hotelpersoneel-inhuren",
   "/event-personeel-gezocht":           "/eventpersoneel-inhuren",
   "/evenementen-personeel-amsterdam":   "/eventpersoneel-inhuren",
+  "/evenementen-personeel-inhuren":     "/eventpersoneel-inhuren", // design 3.0: samengevoegd, had 0 vertoningen in 12 mnd (GSC okt 2026)
   "/cateringpersoneel-gezocht":         "/cateringpersoneel-inhuren",
   "/catering-personeel-amsterdam":      "/cateringpersoneel-inhuren",
   "/restaurant-personeel-gezocht":      "/horecapersoneel-restaurants",
@@ -143,6 +144,13 @@ const REDIRECT_MAP: Record<string, string> = {
   // zien waar iets uitkomt, leest niemand goed.
   "/blog/minimumuurtaief-van-36--voor-zzp-ers":  "/blog/zzp-inhuren-horeca",
   "/blog/minimumuurtarief-van-36-voor-zzp-ers":  "/blog/zzp-inhuren-horeca",
+
+  // Oude conceptartikelen (NieuwsArtikel.tsx, nooit in de database, gaven 404).
+  // Herschreven onder een nieuwe slug; de oude URL's stonden tot P15 in de
+  // interne links en kunnen dus nog in een crawlerindex of bladwijzer zitten.
+  "/blog/personeelstekort-horeca-2026":           "/blog/personeelstekort-horeca",
+  "/blog/housekeeping-standaarden-verhogen":      "/blog/housekeeping-standaard-verhogen",
+  "/blog/vijf-tips-onvergetelijke-gastervaring":  "/blog/gastervaring-hotel-verbeteren",
 
   // ── P14: DUPLICATE CONTENT (identieke pagina, twee URL's) ───
   // Elk paar rendert vandaag dezelfde component (zie client/src/App.tsx) op

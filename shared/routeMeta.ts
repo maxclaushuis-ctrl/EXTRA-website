@@ -102,7 +102,7 @@ export const ROUTE_META: RouteMeta[] = [
     path: "/horeca-personeel-amsterdam",
     title: "Horeca personeel Amsterdam nodig? | EXTRA",
     description:
-      "Horeca personeel in Amsterdam nodig? EXTRA levert bediening, keuken en housekeeping — gescreend en direct inzetbaar. Vraag vandaag nog personeel aan.",
+      "Horeca personeel in Amsterdam nodig? EXTRA levert bediening, keuken en housekeeping: gescreend en direct inzetbaar. Vraag vandaag nog personeel aan.",
     prerender: true,
     priority: "0.95",
     changefreq: "weekly",
@@ -154,11 +154,66 @@ export const ROUTE_META: RouteMeta[] = [
     priority: "0.95",
     changefreq: "weekly",
   },
+  // ── Functiepagina's hotels (design 3.0, oktober 2026) ──────────────
+  {
+    path: "/housekeeping-personeel-inhuren",
+    title: "Housekeeping personeel inhuren in Amsterdam | EXTRA",
+    description:
+      "Housekeeping personeel inhuren voor je hotel? Ervaren room attendants in loondienst, persoonlijk geselecteerd en NEN 4400-1 gecertificeerd. Vraag direct aan.",
+    prerender: true,
+    priority: "0.9",
+    changefreq: "monthly",
+  },
+  {
+    path: "/front-office-personeel-inhuren",
+    title: "Front office personeel inhuren voor hotels | EXTRA",
+    description:
+      "Front office personeel inhuren voor receptie, check-in en guest relations. Representatief, gewend aan hotelprocessen en in loondienst bij EXTRA. Vraag aan.",
+    prerender: true,
+    priority: "0.85",
+    changefreq: "monthly",
+  },
+  {
+    path: "/fb-personeel-inhuren",
+    title: "F&B personeel inhuren voor hotels | EXTRA",
+    description:
+      "F&B personeel inhuren voor je hotelrestaurant, ontbijt en roomservice. Gastvrije medewerkers, persoonlijk geselecteerd en in loondienst bij EXTRA. Vraag aan.",
+    prerender: true,
+    priority: "0.85",
+    changefreq: "monthly",
+  },
+  {
+    path: "/banqueting-personeel-inhuren",
+    title: "Banqueting personeel inhuren voor hotels | EXTRA",
+    description:
+      "Banqueting personeel inhuren voor conferenties, gala-diners en events in je hotel. Ervaren met grote groepen en in loondienst bij EXTRA. Vraag direct aan.",
+    prerender: true,
+    priority: "0.85",
+    changefreq: "monthly",
+  },
+  {
+    path: "/keukenpersoneel-inhuren",
+    title: "Chefs en keukenpersoneel inhuren | EXTRA",
+    description:
+      "Chefs en keukenpersoneel inhuren voor je hotelkeuken: van commis tot zelfstandig werkend kok, gematcht op jouw niveau en in loondienst bij EXTRA. Vraag aan.",
+    prerender: true,
+    priority: "0.85",
+    changefreq: "monthly",
+  },
+  {
+    path: "/afwassers-inhuren",
+    title: "Afwassers en keukenhulp inhuren | EXTRA",
+    description:
+      "Afwassers en keukenhulp inhuren voor drukke hotelkeukens, banqueting en piekdrukte. Betrouwbaar, persoonlijk geselecteerd en in loondienst bij EXTRA.",
+    prerender: true,
+    priority: "0.8",
+    changefreq: "monthly",
+  },
   {
     path: "/eventpersoneel-inhuren",
     title: "Eventpersoneel inhuren | Bediening, bar & hosts",
     description:
-      "Eventpersoneel nodig? EXTRA levert ervaren bediening, bartenders, runners en hosts voor events — representatief en gewend aan tempo. Vraag direct aan.",
+      "Eventpersoneel nodig? EXTRA levert ervaren bediening, bartenders, runners en hosts voor events: representatief en gewend aan tempo. Vraag direct aan.",
     prerender: true,
     priority: "0.9",
     changefreq: "weekly",
@@ -182,23 +237,13 @@ export const ROUTE_META: RouteMeta[] = [
     changefreq: "monthly",
   },
   {
-    // STIJLPILOT — mag niet live. Deze pagina bestaat om de cyaan/violette
-    // opmaak te beoordelen naast de bestaande paarse site. Hij staat bewust
-    // niet in de navigatie, niet in de sitemap en niet in de interne
-    // linkstructuur; hij is alleen via de directe URL te bereiken.
-    // noindex zodat hij nooit in de zoekresultaten kan opduiken, follow zodat
-    // de uitgaande links naar bestaande pagina's normaal meetellen, en
-    // prerender: false omdat check-seo anders een gecommit fragment eist voor
-    // een pagina die geen zoekdoel heeft.
-    // Wordt de stijl goedgekeurd, dan gaat noindex eruit, komt er een fragment
-    // bij en hoort de pagina in docs/PAGINA-REGISTER.md.
+    // Sectorpagina logistiek (design 3.0, okt 2026). Was tot de livegang van
+    // design 3.0 een noindex-stijlpilot.
     path: "/logistiek-personeel-inhuren",
     title: "Logistiek personeel inhuren | EXTRA",
     description:
       "Logistiek personeel nodig? EXTRA levert orderpickers, heftruckchauffeurs en inpakkers in loondienst, persoonlijk gescreend en snel inzetbaar.",
-    noindex: true,
-    follow: true,
-    prerender: false,
+    prerender: true,
   },
   {
     // Bedankpagina na het aanvraagformulier. Bewust noindex: hij heeft alleen
@@ -315,6 +360,62 @@ export const ROUTE_META: RouteMeta[] = [
     priority: "0.95",
     changefreq: "weekly",
   },
+  // ── Werkpagina's events en logistiek (design 3.0, oktober 2026) ─────
+  {
+    path: "/events-werk",
+    title: "Werk bij events in Amsterdam | EXTRA",
+    description:
+      "Werk bij events in Amsterdam: bediening, bar, hosting of runner bij eventlocaties. Werk wanneer het jou uitkomt, de volgende dag betaald. Schrijf je in.",
+    prerender: true,
+    priority: "0.85",
+    changefreq: "weekly",
+  },
+  {
+    path: "/logistiek-werk",
+    title: "Werk in de logistiek | Magazijn en orderpicken | EXTRA",
+    description:
+      "Werk in de logistiek via EXTRA: orderpicken, inpakken, heftruck of expeditie in magazijnen en distributiecentra. Met of zonder ervaring. Schrijf je in.",
+    prerender: true,
+    priority: "0.85",
+    changefreq: "weekly",
+  },
+  // ── Branchepagina's en selectieproces (design 3.0, oktober 2026) ────
+  {
+    path: "/hotels",
+    title: "Uitzendbureau voor hotels in Amsterdam | EXTRA",
+    description:
+      "EXTRA voor hotels: zoek je hotelpersoneel of werk in een hotel in Amsterdam? Housekeeping, front office, F&B en keuken, iedereen in loondienst.",
+    prerender: true,
+    priority: "0.8",
+    changefreq: "monthly",
+  },
+  {
+    path: "/evenementen",
+    title: "Uitzendbureau voor events in Amsterdam | EXTRA",
+    description:
+      "EXTRA voor events: eventpersoneel inhuren of werken bij evenementen in Amsterdam. Bar, bediening, hosts en runners, snel geregeld en in loondienst.",
+    prerender: true,
+    priority: "0.8",
+    changefreq: "monthly",
+  },
+  {
+    path: "/logistiek",
+    title: "Uitzendbureau voor logistiek | Personeel en werk | EXTRA",
+    description:
+      "EXTRA voor logistiek: personeel inhuren voor magazijn en distributiecentrum, of werk als orderpicker, inpakker of heftruckchauffeur. Bekijk de mogelijkheden.",
+    prerender: true,
+    priority: "0.8",
+    changefreq: "monthly",
+  },
+  {
+    path: "/selectieproces",
+    title: "Zo selecteert EXTRA personeel | Beoordeel zelf | EXTRA",
+    description:
+      "Van campagne tot contract: zo selecteert EXTRA personeel. AI-recruiter Job, gesprek op kantoor, scorekaarten en compliance. Bekijk elke stap zelf.",
+    prerender: true,
+    priority: "0.7",
+    changefreq: "monthly",
+  },
   {
     path: "/chef-vacatures-amsterdam",
     title: "Chef vacatures Amsterdam | Kok werk via EXTRA",
@@ -390,7 +491,7 @@ export const ROUTE_META: RouteMeta[] = [
     path: "/horeca-personeel-inhuren",
     title: "Horeca personeel inhuren | Snel geregeld | EXTRA",
     description:
-      "Horeca personeel inhuren in Amsterdam? EXTRA levert gescreende medewerkers in loondienst — vaak binnen 48 uur. Eén tarief, één factuur. Vraag direct aan.",
+      "Horeca personeel inhuren in Amsterdam? EXTRA levert gescreende medewerkers in loondienst, vaak binnen 48 uur. Eén tarief, één factuur. Vraag direct aan.",
     prerender: true,
     priority: "0.95",
     changefreq: "weekly",
@@ -400,15 +501,6 @@ export const ROUTE_META: RouteMeta[] = [
     title: "Bediening inhuren | Representatief & ingewerkt",
     description:
       "Bediening inhuren voor je restaurant, hotel of event? EXTRA levert gastgerichte bediening, runners en bartenders in Amsterdam. Vraag vandaag aan.",
-    prerender: true,
-    priority: "0.85",
-    changefreq: "weekly",
-  },
-  {
-    path: "/evenementen-personeel-inhuren",
-    title: "Evenementen personeel inhuren | 5 tot 100+ | EXTRA",
-    description:
-      "Evenementen personeel inhuren? EXTRA levert complete eventteams in Amsterdam: bediening, bar, catering en hosts. Schaalbaar en snel. Vraag direct aan.",
     prerender: true,
     priority: "0.85",
     changefreq: "weekly",

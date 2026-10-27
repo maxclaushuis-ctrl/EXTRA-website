@@ -43,13 +43,24 @@ Laatst volledig nagelopen: 25 augustus 2026.
 | `/nen-4400-1-certificering` | I | nen 4400-1 uitzendbureau | WG | Personeel aanvragen | Sterkste juridische argument tegenover zzp-platforms. Verdient een link vanaf elke sectorpagina. |
 | `/extraatje` | I | extraatje beloningssysteem | B | Aanmelden | Publieke tegenhanger van het interne `/rewards`. Blogs linken hierheen, nooit naar `/rewards`. |
 | `/blog` | N | blog / kennisbank | B | — | Overzicht. Individuele artikelen staan niet in dit register; die volgen de blogskill en `docs/BLOG-KALENDER.md`. |
+| `/hotels` | N | uitzendbureau voor hotels (hub) | B | Kiezen: personeel of werk | Branchepagina (okt 2026). Verdeelt naar `/hotelpersoneel-inhuren` en `/horeca-vacatures-amsterdam`; claimt "hotelpersoneel inhuren" en "hotel vacatures" niet. |
+| `/evenementen` | N | uitzendbureau voor events (hub) | B | Kiezen: personeel of werk | Branchepagina (okt 2026). Verdeelt naar `/eventpersoneel-inhuren` en `/events-werk`. `/events` blijft de interne brochure (noindex). |
+| `/logistiek` | N | uitzendbureau voor logistiek (hub) | B | Kiezen: personeel of werk | Branchepagina (okt 2026). Verdeelt naar `/logistiek-personeel-inhuren` en `/logistiek-werk`. |
+| `/selectieproces` | I | hoe selecteert een uitzendbureau / selectieproces personeel | WG | Personeel aanvragen | Beoordeel zelf (okt 2026): campagnes, AI-recruiter Job, scorekaarten. Gelinkt vanaf de inhuurpagina's. |
 
 ## Werkgevers — sector
 
 | URL | Intentie | Keywordcluster (eigenaar) | Doel | CTA | Opmerkingen |
 |---|---|---|---|---|---|
 | `/hotelpersoneel-inhuren` | T | hotelpersoneel inhuren | WG | Personeel aanvragen | Sterkste sectorpagina. Zwaartepunt housekeeping en front office. |
-| `/eventpersoneel-inhuren` | T | eventpersoneel inhuren | WG | Personeel aanvragen | **Bezit dit cluster.** Zie `/evenementen-personeel-inhuren`. |
+| `/housekeeping-personeel-inhuren` | T | housekeeping personeel inhuren | WG | Personeel aanvragen | Functiepagina onder `/hotelpersoneel-inhuren` (okt 2026). Naast de blog `/blog/housekeeping-personeel-inhuren`, die vergelijkt (informatief) en hierheen hoort te linken. |
+| `/front-office-personeel-inhuren` | T | front office personeel inhuren | WG | Personeel aanvragen | Functiepagina (okt 2026). Werkzoekendenvariant is `/front-office-vacatures-amsterdam`. |
+| `/fb-personeel-inhuren` | T | f&b personeel inhuren | WG | Personeel aanvragen | Functiepagina (okt 2026). Raakt aan `bediening inhuren`; deze pagina is hotel-F&B (restaurant, ontbijt, roomservice), `/bediening-inhuren` blijft de eigenaar van "bediening". |
+| `/banqueting-personeel-inhuren` | T | banqueting personeel inhuren | WG | Personeel aanvragen | Functiepagina (okt 2026). |
+| `/keukenpersoneel-inhuren` | T | keukenpersoneel / chefs inhuren | WG | Personeel aanvragen | Functiepagina (okt 2026). Werkzoekendenvariant is `/chef-vacatures-amsterdam`. |
+| `/afwassers-inhuren` | T | afwassers en keukenhulp inhuren | WG | Personeel aanvragen | Functiepagina (okt 2026). Longtail. |
+| `/eventpersoneel-inhuren` | T | eventpersoneel inhuren | WG | Personeel aanvragen | **Bezit dit cluster**, ook "evenementen personeel inhuren". `/evenementen-personeel-inhuren` is in oktober 2026 met een 301 hierin opgegaan (0 vertoningen in 12 maanden volgens Search Console). |
+| `/logistiek-personeel-inhuren` | T | logistiek personeel inhuren | WG | Personeel aanvragen | Sectorpagina logistiek (okt 2026): orderpickers, heftruckchauffeurs, inpakkers. Tot de livegang van design 3.0 een noindex-stijlpilot. Werkzoekenden: `/logistiek-werk`. |
 | `/cateringpersoneel-inhuren` | T | cateringpersoneel inhuren | WG | Personeel aanvragen | |
 | `/horecapersoneel-restaurants` | T | restaurantpersoneel inhuren | WG | Personeel aanvragen | Claimt ook "bediening inhuren" — overlapt met `/bediening-inhuren`. |
 | `/horeca-personeel-gezocht` | T | horeca personeel gezocht | WG | Personeel aanvragen | 1094 regels, echte inhoud. Hreflang-partner van `/en/hospitality-staff-amsterdam`. |
@@ -64,7 +75,6 @@ Laatst volledig nagelopen: 25 augustus 2026.
 | `/flexibel-horeca-personeel` | T | — (kandidaat voor samenvoeging) | WG | Personeel aanvragen | Idem. |
 | `/horeca-personeel-inhuren` | T | horeca personeel inhuren | WG | Personeel aanvragen | Ligt dicht tegen `/horeca-personeel-amsterdam` aan; scheiding is "inhuren" versus "personeel". Zwak onderscheid, in de gaten houden. |
 | `/bediening-inhuren` | T | bediening inhuren | WG | Personeel aanvragen | Cluster wordt ook geclaimd door `/horecapersoneel-restaurants` en `/eventpersoneel-inhuren`. |
-| `/evenementen-personeel-inhuren` | T | — (dubbel) | WG | Personeel aanvragen | **Kannibaliseert `/eventpersoneel-inhuren`.** Scaffold van ~180 regels tegenover ~920. Voorstel: 301 naar de sectorpagina. |
 | `/tijdelijk-horeca-personeel` | T | tijdelijk horecapersoneel | WG | Personeel aanvragen | Eigen intentie (tijdelijkheid), verdedigbaar naast de rest. |
 | `/uitzenden-of-zzp` | I/C | uitzendkracht versus zzp'er inhuren + wat kost horecapersoneel inhuren | WG | Personeel aanvragen | Nieuw 23-09-2026. Bedient de twee clusters die hierboven als kans stonden. Informatief, dus **niet** op "horeca personeel inhuren" mikken; dat is van `/horeca-personeel-inhuren`. Naast `/blog/zzp-inhuren-horeca`, dat het nieuws van 2026 behandelt en niet de keuze. Bewust zonder tarief: het uurtarief volgt uit de inlenersbeloning. Meetpunt: positie op "uitzendkracht of zzp" en "wat kost horecapersoneel inhuren", terugkijken na acht weken. |
 
@@ -79,6 +89,8 @@ Laatst volledig nagelopen: 25 augustus 2026.
 | `/housekeeping-werk` | T | housekeeping werk | WZ | Aanmelden | Naast de vacaturevariant; scheiding "vacatures" versus "werk" is dun maar bestaat sitebreed. |
 | `/chef-vacatures-amsterdam` | T | chef vacatures amsterdam | WZ | Aanmelden | |
 | `/front-office-vacatures-amsterdam` | T | front office vacatures | WZ | Aanmelden | |
+| `/events-werk` | T | werk bij events / evenementen werk | WZ | Aanmelden | Werkpagina events (okt 2026). Vacatures via `/vacatures?branche=events`. |
+| `/logistiek-werk` | T | logistiek werk / magazijnwerk | WZ | Aanmelden | Werkpagina logistiek (okt 2026). Vacatures via `/vacatures?branche=logistiek`. |
 | `/vacatures` | T | horeca vacatures (overzicht) | WZ | Solliciteren | Overzicht plus `/vacatures/:slug`. Detailpagina's krijgen 4 ringlinks. |
 | `/aanmelden` | T | aanmelden uitzendbureau (conversie) | WZ | Aanmelden | Conversiepagina, geen SEO-doel. Engelse ingang via `?lang=en`. |
 | `/bijbaan-amsterdam` | T+L | bijbaan amsterdam | WZ | Aanmelden | |
@@ -128,11 +140,7 @@ pre-flight-check erbij.
 
 | Cluster | Intentie | Waarom relevant |
 |---|---|---|
-| housekeeping personeel inhuren | T | Grootste dienst van EXTRA; geen enkele pagina voor werkgevers. Concurrenten hebben die wel. |
-| banqueting personeel inhuren | T | Hoge marge, piekgedreven, nu alleen een bullet binnen de hotelpagina. |
-| front office personeel inhuren | T | Idem — de bestaande front-office-URL is voor werkzoekenden. |
 | hotelpersoneel schiphol | T+L | Alleen doen als daar echt geleverd wordt; Radisson Blu Schiphol is al klant. |
-| afwassers en keukenhulp inhuren | T | Longtail, lage marge, instap naar meer. |
 
 ## Bewust niet in het register
 
