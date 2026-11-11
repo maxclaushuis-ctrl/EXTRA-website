@@ -20,13 +20,13 @@ const REQUEST_TIMEOUT_MS = 15_000;
 // Env wordt per call gelezen (niet op module-niveau gecached) zodat tests en
 // runtime-configuratie zonder herstart/re-import werken.
 function accessToken(): string {
-  return process.env.META_WA_BOT_ACCESS_TOKEN || '';
+  return (process.env.META_WA_BOT_ACCESS_TOKEN || '').trim();
 }
 function phoneNumberId(): string {
-  return process.env.META_WA_BOT_PHONE_NUMBER_ID || '';
+  return (process.env.META_WA_BOT_PHONE_NUMBER_ID || '').trim();
 }
 export function wabaId(): string {
-  return process.env.META_WA_BOT_WABA_ID || '';
+  return (process.env.META_WA_BOT_WABA_ID || '').trim();
 }
 
 /** True als de minimale config voor versturen aanwezig is. */
@@ -69,7 +69,7 @@ function parseMetaError(data: any, httpStatus: number, rawText: string): MetaErr
       code: e.code != null ? String(e.code) : String(httpStatus),
       title: e.title || e.type || undefined,
       message: e.message || `HTTP ${httpStatus}`,
-      details: e.error_data?.details || undefined,
+      details: e.error_data?.details || [e.error_user_title, e.error_user_msg].filter(Boolean).join(': ') || undefined,
       httpStatus,
     };
   }
@@ -146,6 +146,53 @@ export async function sendTextMessage(to: string, body: string): Promise<MetaSen
     type: 'text',
     text: { body },
   });
+}
+
+/**
+ * Stuur een bericht met maximaal drie knoppen (binnen het 24-uurs window).
+ * Meta: hooguit 3 knoppen, titel hooguit 20 tekens, tekst hooguit 1024.
+ * Het antwoord komt binnen als interactive.button_reply met de titel.
+ */
+export async function sendButtonsMessage(to: string, body: string, knoppen: string[]): Promise<MetaSendResult> {
+  return postMessages({
+    messaging_product: 'whatsapp',
+    recipient_type: 'individual',
+    to,
+    type: 'interactive',
+    interactive: {
+      type: 'button',
+      body: { text: body.slice(0, 1024) },
+      action: { buttons: knoppen.slice(0, 3).map((t, i) => ({ type: 'reply', reply: { id: `k${i + 1}`, title: t.slice(0, 20) } })) },
+    },
+  });
+}
+
+/**
+ * Stuur een keuzelijst (binnen het 24-uurs window). Meta: hooguit 10 regels in totaal,
+ * regeltitel hooguit 24 tekens, knoptekst hooguit 20. Het antwoord komt binnen als
+ * interactive.list_reply met de titel van de regel.
+ */
+export async function sendListMessage(to: string, body: string, knop: string, secties: { titel: string; rijen: { id: string; titel: string; beschrijving?: string }[] }[]): Promise<MetaSendResult> {
+  return postMessages(lijstPayload(to, body, knop, secties));
+}
+export function lijstPayload(to: string, body: string, knop: string, secties: { titel: string; rijen: { id: string; titel: string; beschrijving?: string }[] }[]) {
+  return {
+    messaging_product: 'whatsapp',
+    recipient_type: 'individual',
+    to,
+    type: 'interactive',
+    interactive: {
+      type: 'list',
+      body: { text: body.slice(0, 1024) },
+      action: {
+        button: knop.slice(0, 20),
+        sections: secties.slice(0, 10).map((s) => ({
+          title: s.titel.slice(0, 24),
+          rows: s.rijen.map((r) => ({ id: r.id.slice(0, 200), title: r.titel.slice(0, 24), ...(r.beschrijving ? { description: r.beschrijving.slice(0, 72) } : {}) })),
+        })),
+      },
+    },
+  };
 }
 
 /** Stuur een (approved) template-bericht — verplicht buiten het 24-uurs window. */

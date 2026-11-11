@@ -4368,6 +4368,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         notes: z.string().optional().nullable(),
         rejectionReason: z.string().optional().nullable(),
         partial: z.boolean().optional().default(false),
+        // Taal van de aanmeldpagina: Job begint in deze taal (bord C4).
+        jobTaal: z.enum(["nl", "en"]).optional(),
         canIndependentShift: z.boolean().optional(),
         canCarryThreePlates: z.boolean().optional(),
         isBarista: z.boolean().optional(),
@@ -4425,8 +4427,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
         const requestBaseUrl = process.env.BASE_URL || `${req.protocol}://${req.get('host')}`;
 
         if (updated.hasCv) {
-          // Met CV: stuur bevestigingsmail naar kandidaat + volledige admin-mail met accept/afwijs knoppen
-          sendCandidateConfirmationEmail({
+          // Met CV: stuur bevestigingsmail naar kandidaat + volledige admin-mail met accept/afwijs knoppen.
+          // Staat Job aan (JOB_ENABLED=1), dan stuurt Job de bevestiging na het gesprek (bord B2);
+          // anders krijgt de kandidaat twee bevestigingen. De admin-mail blijft ongewijzigd.
+          if (process.env.JOB_ENABLED !== '1') sendCandidateConfirmationEmail({
             firstName: updated.firstName,
             lastName: updated.lastName,
             email: updated.email,
@@ -4519,7 +4523,22 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
       }
 
-      return res.status(200).json({ id, message: "Kandidaat bijgewerkt" });
+      // Job, de AI-recruiter: start na een voltooide aanmelding als JOB_ENABLED=1.
+      // Via WhatsApp als het startsjabloon klaarstaat, anders via het webgesprek.
+      let jobLink: string | null = null;
+      if (!validated.partial && validated.status !== 'afgewezen') {
+        try {
+          const job = await import('./job/jobService');
+          if (job.jobAan()) {
+            const g = await job.startGesprek(id, { taal: validated.jobTaal });
+            if (g) jobLink = job.gesprekPad(g.token);
+          }
+        } catch (jobErr: any) {
+          console.error('[Job] starten na aanmelding mislukt:', jobErr?.message || jobErr);
+        }
+      }
+
+      return res.status(200).json({ id, message: "Kandidaat bijgewerkt", jobLink });
     } catch (error) {
       if (error instanceof ZodError) {
         return res.status(400).json({ message: "Validatiefout", details: error.errors });
@@ -4880,6 +4899,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (candidateId && !isNaN(candidateId)) {
         try {
           await storage.updateCandidate(candidateId, { hasCv: true, cvFilename: publicUrl });
+          // Job: loopt er een gesprek dat op het cv wacht, dan gaat Job verder.
+          import('./job/jobService').then((job) => job.cvOntvangen(candidateId, publicUrl, 'web')).catch(() => {});
           // Admin notificatie
           const cand = await storage.getCandidate(candidateId);
           if (cand) {
@@ -4931,6 +4952,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         cvFilename: publicUrl,
         cvUploadToken: null,
       } as any);
+      import('./job/jobService').then((job) => job.cvOntvangen(candidate.id, publicUrl, 'web')).catch(() => {});
 
       await storage.createCandidateAuditLog({
         candidateId: candidate.id,
@@ -7225,7 +7247,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
         ? 'application/pdf'
         : ext === 'docx'
           ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
-          : 'application/octet-stream';
+          : ext === 'jpg' || ext === 'jpeg'
+            ? 'image/jpeg'
+            : ext === 'png'
+              ? 'image/png'
+              : ext === 'webp'
+                ? 'image/webp'
+                : 'application/octet-stream';
 
       const safeName = encodeURIComponent(candidate.cvFilename.split('/').pop() || 'cv');
       res.setHeader('Content-Type', mimeType);
@@ -8494,16 +8522,45 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.get("/api/admin/kpi", adminMiddleware, async (req: Request, res: Response) => {
     try {
       const { from, to } = req.query;
+      const label = ["hotels", "events", "logistiek"].includes(String(req.query.label || "")) ? String(req.query.label) as "hotels" | "events" | "logistiek" : null;
       const { candidates: allCandidates } = await storage.getCandidates({ limit: 10000 });
 
+      // Job en de dossiers: voor het label, de stappen van Job, opkomst en snelheid (shared/kpiJob.ts).
+      const { jobGesprekken, sollicitantDossiers } = await import("@shared/schema");
+      const { brancheVan, isAfwas, ingangBranche } = await import("@shared/sollicitantRegels");
+      const { berekenJobKpi } = await import("@shared/kpiJob");
+      const dossierRijen = await db.select({
+        candidateId: sollicitantDossiers.candidateId, stap: sollicitantDossiers.stap, intakeStatus: sollicitantDossiers.intakeStatus,
+        archiefReden: sollicitantDossiers.archiefReden, branche: sollicitantDossiers.branche,
+      }).from(sollicitantDossiers);
+      const dossierVan = new Map(dossierRijen.map((d) => [d.candidateId, d]));
+      const labelVan = (c: any) => brancheVan(c.functionType, dossierVan.get(c.id)?.branche, isAfwas(c), ingangBranche(c.bronDetails));
+      const gesprekRijen = await db.select({
+        candidateId: jobGesprekken.candidateId, status: jobGesprekken.status, laatsteOnderwerp: jobGesprekken.laatsteOnderwerp, gestartAt: jobGesprekken.gestartAt,
+        eersteAntwoordAt: sql<string | null>`(select min(b.aangemaakt_at) from job_berichten b where b.gesprek_id = ${jobGesprekken.id} and b.richting = 'in')`,
+        cvAt: sql<string | null>`(select min(b.aangemaakt_at) from job_berichten b where b.gesprek_id = ${jobGesprekken.id} and b.richting = 'in' and ((b.bijlage is not null and coalesce(b.extra, '') <> 'bestand') or b.tekst in ('Cv gestuurd', 'CV sent')))`,
+      }).from(jobGesprekken);
+
       const filterFrom = from ? new Date(from as string) : null;
-      const filterTo = to ? new Date(to as string) : null;
+      // "Tot" is een datum: die hele dag telt mee.
+      const filterTo = to ? new Date(new Date(to as string).getTime() + 24 * 3600 * 1000) : null;
 
       const filtered = allCandidates.filter((c: any) => {
         const d = new Date(c.createdAt);
         if (filterFrom && d < filterFrom) return false;
-        if (filterTo && d > filterTo) return false;
+        if (filterTo && d >= filterTo) return false;
+        if (label && labelVan(c) !== label) return false;
         return true;
+      });
+
+      const job = berekenJobKpi({
+        kandidaten: allCandidates.map((c: any) => ({
+          id: c.id, createdAt: c.createdAt, hasCv: !!c.hasCv, interviewDate: c.interviewDate ? String(c.interviewDate) : null,
+          interviewTime: c.interviewTime ? String(c.interviewTime) : null, status: c.status, label: labelVan(c),
+        })),
+        gesprekken: gesprekRijen.map((g) => ({ ...g, eersteAntwoordAt: g.eersteAntwoordAt ? new Date(g.eersteAntwoordAt) : null, cvAt: g.cvAt ? new Date(g.cvAt) : null })),
+        dossiers: dossierRijen,
+        van: filterFrom, tot: filterTo, label, nu: new Date(),
       });
 
       const total = filtered.length;
@@ -8589,6 +8646,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         functieVerdeling,
         nationaliteitVerdeling,
         maandTrend,
+        job,
       });
     } catch (error) {
       console.error("Error fetching KPI data:", error);
@@ -8968,6 +9026,24 @@ export async function registerRoutes(app: Express): Promise<Server> {
   {
     const { registerPitchdeckTracker } = await import("./pitchdeckTracker");
     registerPitchdeckTracker(app, adminMiddleware);
+  }
+
+  // Testomgeving: gele balk en mailvenster, alleen met TESTOMGEVING=1. Zie server/testomgeving.ts.
+  {
+    const { registerTestomgevingRoutes } = await import("./testomgeving");
+    registerTestomgevingRoutes(app, adminMiddleware);
+  }
+
+  // Job, de AI-recruiter: webgesprek, inplannen en dashboard. Zie server/job/.
+  {
+    const { registerJobRoutes } = await import("./job/jobRoutes");
+    registerJobRoutes(app, adminMiddleware);
+    const { registerSollicitantenRoutes } = await import("./sollicitanten/sollicitantRoutes");
+    registerSollicitantenRoutes(app, adminMiddleware);
+    const { registerAanmeldingRoutes } = await import("./aanmelding");
+    registerAanmeldingRoutes(app);
+    const { registerKandidatenRoutes } = await import("./kandidaten/kandidaatRoutes");
+    registerKandidatenRoutes(app, adminMiddleware);
   }
 
   /** Contactberichten voor het dashboard, nieuwste eerst. */
@@ -12901,9 +12977,46 @@ ${waClassifier.buildStructuredOutputInstruction({ withReply: true })}`
   // Die module unwrapt álle entry[]/changes[]-elementen, niet alleen het
   // eerste, en kijkt niet naar `field` — een smb_message_echoes-change loopt er
   // dus net zo goed doorheen als een messages-change.
+  // Job, de AI-recruiter: een kandidaat met een lopend gesprek met Job krijgt
+  // antwoord van Job, niet van de gewone auto-reply. Een document of foto kan
+  // het cv zijn; STOP zet Job stil. Zonder gesprek met Job verandert er niets.
+  async function jobInbound(args: { phoneNumber: string; candidateId: number | null; type: string; body: string; knop?: boolean; media?: { objectPath: string; mimeType?: string | null; filename?: string | null } | null }): Promise<boolean> {
+    try {
+      const job = await import('./job/jobService');
+      // Op nummer zoeken: wie zich vaker aanmeldde, heeft meerdere kandidaten met hetzelfde nummer.
+      const g = await job.gesprekVoorNummer(args.phoneNumber, args.candidateId);
+      if (!g) return false;
+      const candidateId = g.candidateId;
+      if (args.type === 'stop') {
+        await job.stopGesprek(candidateId, 'whatsapp');
+        return true;
+      }
+      // Job 3.0: een spraakbericht kan Job niet beluisteren; hij vraagt om te typen.
+      if (args.type === 'audio') return await job.spraakOntvangen(candidateId);
+      if (args.media) {
+        // Job 3.0: alleen bij de cv-vraag telt een bestand als cv; tijdens de andere vragen vraagt Job het eerst.
+        const uitkomst = await job.bijlageOntvangen(candidateId, args.media.objectPath);
+        if (!uitkomst) return false;
+        if (uitkomst === 'cv') {
+          await storage.updateCandidate(candidateId, { hasCv: true, cvFilename: args.media.objectPath } as any);
+          await job.cvOntvangen(candidateId, args.media.objectPath, 'whatsapp');
+        }
+        return true;
+      }
+      if (args.type !== 'text' || !args.body) return false;
+      // Berichten kort na elkaar krijgen samen één antwoord (shared/jobBundel.ts).
+      await job.whatsappBinnen(g, args.body, !!args.knop);
+      return true;
+    } catch (e: any) {
+      console.error('[Job] WhatsApp-bericht verwerken mislukt:', e?.message || e);
+      return false;
+    }
+  }
+
   async function verwerkInkomendeWebhookBody(req: Request, res: Response, logPrefix = '[WA webhook]') {
     await processIncomingPayload(req.body || {}, {
       tryAutoReply,
+      jobInbound,
       logPrefix,
     });
 

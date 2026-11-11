@@ -527,6 +527,251 @@ const AANVULLINGEN: Aanvulling[] = [
       await db.execute(sql`CREATE INDEX IF NOT EXISTS pitchdeck_openingen_geopend_idx ON pitchdeck_openingen (geopend_op)`);
     },
   },
+  {
+    // Migratie 0030: een extra meldingstype voor Job. ADD VALUE is additief.
+    omschrijving: "admin_notification_type: waarde job_planner",
+    uitvoeren: () =>
+      db.execute(sql`
+        ALTER TYPE admin_notification_type ADD VALUE IF NOT EXISTS 'job_planner'
+      `),
+  },
+  {
+    // Migratie 0030, zie migrations/manual/0030_job/
+    // Job, de AI-recruiter. Vier nieuwe tabellen, geen bestaande gewijzigd.
+    omschrijving: "job_gesprekken: gesprekken met Job",
+    uitvoeren: async () => {
+      await db.execute(sql`
+        CREATE TABLE IF NOT EXISTS job_gesprekken (
+          id                    serial PRIMARY KEY,
+          candidate_id          integer NOT NULL UNIQUE,
+          token                 text NOT NULL UNIQUE,
+          kanaal                text NOT NULL DEFAULT 'web',
+          taal                  text NOT NULL DEFAULT 'nl',
+          status                text NOT NULL DEFAULT 'bezig',
+          velden                jsonb NOT NULL DEFAULT '{}'::jsonb,
+          laatste_onderwerp     text,
+          twijfels              jsonb NOT NULL DEFAULT '[]'::jsonb,
+          herinneringen         integer NOT NULL DEFAULT 0,
+          herinnering_at        timestamp,
+          laatste_inkomend_at   timestamp,
+          laatste_activiteit_at timestamp NOT NULL DEFAULT now(),
+          gestart_at            timestamp NOT NULL DEFAULT now(),
+          afgerond_at           timestamp,
+          bijgewerkt_at         timestamp NOT NULL DEFAULT now()
+        )
+      `);
+      await db.execute(sql`CREATE INDEX IF NOT EXISTS job_gesprekken_status_idx ON job_gesprekken (status)`);
+    },
+  },
+  {
+    // Migratie 0030
+    omschrijving: "job_berichten: berichten van en naar Job",
+    uitvoeren: async () => {
+      await db.execute(sql`
+        CREATE TABLE IF NOT EXISTS job_berichten (
+          id            serial PRIMARY KEY,
+          gesprek_id    integer NOT NULL,
+          richting      text NOT NULL,
+          tekst         text NOT NULL DEFAULT '',
+          keuzes        jsonb,
+          extra         text,
+          bijlage       text,
+          kanaal        text NOT NULL DEFAULT 'web',
+          aangemaakt_at timestamp NOT NULL DEFAULT now()
+        )
+      `);
+      await db.execute(sql`CREATE INDEX IF NOT EXISTS job_berichten_gesprek_idx ON job_berichten (gesprek_id)`);
+    },
+  },
+  {
+    // Migratie 0030. De unieke index maakt dubbel boeken onmogelijk.
+    omschrijving: "job_afspraken: kennismakingen die Job inplant",
+    uitvoeren: async () => {
+      await db.execute(sql`
+        CREATE TABLE IF NOT EXISTS job_afspraken (
+          id                       serial PRIMARY KEY,
+          candidate_id             integer NOT NULL,
+          gesprek_id               integer,
+          interviewer              text NOT NULL,
+          datum                    date NOT NULL,
+          tijd                     text NOT NULL,
+          status                   text NOT NULL DEFAULT 'gepland',
+          herinnering_verstuurd_at timestamp,
+          aangemaakt_at            timestamp NOT NULL DEFAULT now()
+        )
+      `);
+      await db.execute(sql`CREATE UNIQUE INDEX IF NOT EXISTS job_afspraken_vrij_idx ON job_afspraken (interviewer, datum, tijd) WHERE status = 'gepland'`);
+      await db.execute(sql`CREATE INDEX IF NOT EXISTS job_afspraken_kandidaat_idx ON job_afspraken (candidate_id)`);
+      await db.execute(sql`ALTER TABLE job_afspraken ADD COLUMN IF NOT EXISTS bevestigd_at timestamp`);
+    },
+  },
+  {
+    // Migratie 0031. Sollicitanten: dossier per kandidaat en de tijdlijn.
+    omschrijving: "sollicitant_dossiers en sollicitant_gebeurtenissen",
+    uitvoeren: async () => {
+      await db.execute(sql`
+        CREATE TABLE IF NOT EXISTS sollicitant_dossiers (
+          id                  serial PRIMARY KEY,
+          candidate_id        integer NOT NULL,
+          stap                text NOT NULL DEFAULT 'gesprek_gepland',
+          stap_sinds          timestamp NOT NULL DEFAULT now(),
+          branche             text,
+          interviewer         text,
+          intake_status       text NOT NULL DEFAULT 'niet_gestart',
+          intake_stap         integer NOT NULL DEFAULT 1,
+          intake              jsonb NOT NULL DEFAULT '{}'::jsonb,
+          intake_door         text,
+          intake_afgerond_at  timestamp,
+          beoordeling         jsonb NOT NULL DEFAULT '{}'::jsonb,
+          beoordeeld_door     text,
+          beoordeeld_at       timestamp,
+          controle            jsonb NOT NULL DEFAULT '{}'::jsonb,
+          twijfel_van         text,
+          twijfel_door        text,
+          twijfel_at          timestamp,
+          geaccepteerd_door   text,
+          geaccepteerd_at     timestamp,
+          geaccepteerd_via    text,
+          gearchiveerd_uit    text,
+          archief_reden       text,
+          archief_reden_tekst text,
+          gearchiveerd_door   text,
+          gearchiveerd_at     timestamp,
+          vorige_status       text,
+          afwijsmail_at       timestamp,
+          foto                text,
+          foto_overgeslagen   boolean NOT NULL DEFAULT false,
+          aangemaakt_at       timestamp NOT NULL DEFAULT now(),
+          bijgewerkt_at       timestamp NOT NULL DEFAULT now()
+        )
+      `);
+      await db.execute(sql`CREATE UNIQUE INDEX IF NOT EXISTS sollicitant_dossiers_kandidaat_idx ON sollicitant_dossiers (candidate_id)`);
+      await db.execute(sql`CREATE INDEX IF NOT EXISTS sollicitant_dossiers_stap_idx ON sollicitant_dossiers (stap)`);
+      await db.execute(sql`
+        CREATE TABLE IF NOT EXISTS sollicitant_gebeurtenissen (
+          id            serial PRIMARY KEY,
+          candidate_id  integer NOT NULL,
+          soort         text NOT NULL,
+          tekst         text NOT NULL,
+          door          text,
+          door_user_id  integer,
+          data          jsonb,
+          at            timestamp NOT NULL DEFAULT now()
+        )
+      `);
+      await db.execute(sql`CREATE INDEX IF NOT EXISTS sollicitant_gebeurtenissen_kandidaat_idx ON sollicitant_gebeurtenissen (candidate_id)`);
+    },
+  },
+  {
+    // Migratie 0032. Aanmeldformulier 3 en Kandidaten 3.0: alleen nieuwe kolommen en een nieuwe tabel.
+    omschrijving: "candidates: kolommen voor aanmeldformulier 3; kandidaat_mogelijke_match",
+    uitvoeren: async () => {
+      await db.execute(sql`ALTER TABLE candidates ADD COLUMN IF NOT EXISTS aanmeld_versie text`);
+      await db.execute(sql`ALTER TABLE candidates ADD COLUMN IF NOT EXISTS functie_eerste_keus text`);
+      await db.execute(sql`ALTER TABLE candidates ADD COLUMN IF NOT EXISTS postcode text`);
+      await db.execute(sql`ALTER TABLE candidates ADD COLUMN IF NOT EXISTS woonland text`);
+      await db.execute(sql`ALTER TABLE candidates ADD COLUMN IF NOT EXISTS whatsapp_nummer text`);
+      await db.execute(sql`ALTER TABLE candidates ADD COLUMN IF NOT EXISTS gesprekstaal text`);
+      await db.execute(sql`ALTER TABLE candidates ADD COLUMN IF NOT EXISTS bron_details jsonb`);
+      await db.execute(sql`ALTER TABLE candidates ADD COLUMN IF NOT EXISTS whatsapp_toestemming_op timestamp`);
+      await db.execute(sql`ALTER TABLE candidates ADD COLUMN IF NOT EXISTS whatsapp_toestemming_versie text`);
+      await db.execute(sql`ALTER TABLE candidates ADD COLUMN IF NOT EXISTS aanmeld_sleutel text`);
+      await db.execute(sql`ALTER TABLE candidates ADD COLUMN IF NOT EXISTS planner_user_id integer`);
+      await db.execute(sql`ALTER TABLE candidates ADD COLUMN IF NOT EXISTS planner_sinds timestamp`);
+      await db.execute(sql`CREATE UNIQUE INDEX IF NOT EXISTS candidates_aanmeld_sleutel_idx ON candidates (aanmeld_sleutel) WHERE aanmeld_sleutel IS NOT NULL`);
+      await db.execute(sql`CREATE TABLE IF NOT EXISTS kandidaat_mogelijke_match (
+  id              serial PRIMARY KEY,
+  candidate_id    integer NOT NULL,
+  soort           text NOT NULL,
+  match_id        integer NOT NULL,
+  redenen         jsonb NOT NULL DEFAULT '[]'::jsonb,
+  status          text NOT NULL DEFAULT 'open',
+  beoordeeld_door integer,
+  beoordeeld_op   timestamp,
+  aangemaakt_op   timestamp NOT NULL DEFAULT now()
+)`);
+      await db.execute(sql`CREATE INDEX IF NOT EXISTS kandidaat_mogelijke_match_kandidaat_idx ON kandidaat_mogelijke_match (candidate_id)`);
+    },
+  },
+  {
+    // Migratie 0030
+    omschrijving: "job_interviewers: werktijden per interviewer",
+    uitvoeren: () =>
+      db.execute(sql`
+        CREATE TABLE IF NOT EXISTS job_interviewers (
+          id            serial PRIMARY KEY,
+          naam          text NOT NULL UNIQUE,
+          dagen         text NOT NULL DEFAULT '1,2,3,4,5',
+          van           text NOT NULL,
+          tot           text NOT NULL,
+          pauze_van     text,
+          pauze_tot     text,
+          actief        boolean NOT NULL DEFAULT true,
+          bijgewerkt_at timestamp NOT NULL DEFAULT now()
+        )
+      `),
+  },
+  {
+    // Migratie 0033: zie migrations/manual/0033_kandidaatmatch/ (Job 3.0, fase 4). Alleen nieuwe tabellen.
+    omschrijving: "cv_analyses en kandidaat_matches: cv-analyse en kandidaatmatch",
+    uitvoeren: async () => {
+      await db.execute(sql`CREATE TABLE IF NOT EXISTS cv_analyses (
+  id            serial PRIMARY KEY,
+  candidate_id  integer NOT NULL,
+  bestand       text NOT NULL,
+  soort         text NOT NULL,
+  status        text NOT NULL,
+  tekens        integer,
+  periodes      jsonb NOT NULL DEFAULT '[]'::jsonb,
+  certificaten  jsonb NOT NULL DEFAULT '[]'::jsonb,
+  model         text,
+  fout          text,
+  aangemaakt_op timestamp NOT NULL DEFAULT now()
+)`);
+      await db.execute(sql`CREATE INDEX IF NOT EXISTS cv_analyses_kandidaat_idx ON cv_analyses (candidate_id)`);
+      await db.execute(sql`CREATE TABLE IF NOT EXISTS kandidaat_matches (
+  id             serial PRIMARY KEY,
+  candidate_id   integer NOT NULL,
+  cv_analyse_id  integer,
+  functie        text NOT NULL,
+  toestand       text NOT NULL,
+  score          integer,
+  laag           integer,
+  hoog           integer,
+  dekking        integer NOT NULL,
+  voorlopig      boolean NOT NULL DEFAULT false,
+  onzekerheid    text NOT NULL,
+  eis            text NOT NULL,
+  label          text NOT NULL,
+  invoer         jsonb NOT NULL,
+  aangemaakt_op  timestamp NOT NULL DEFAULT now()
+)`);
+      await db.execute(sql`CREATE INDEX IF NOT EXISTS kandidaat_matches_kandidaat_idx ON kandidaat_matches (candidate_id)`);
+    },
+  },
+  {
+    // Migratie 0034: zie migrations/manual/0034_intake_v2/ (sollicitatieformulier versie 2).
+    // Alleen toevoegen: twee kolommen met een standaardwaarde en een nieuwe tabel. Bestaande rijen blijven versie 1.
+    omschrijving: "sollicitant_dossiers.intake_versie en intake_revisie, tabel intake_antwoorden: formulier versie 2",
+    uitvoeren: async () => {
+      await db.execute(sql`ALTER TABLE sollicitant_dossiers ADD COLUMN IF NOT EXISTS intake_versie integer NOT NULL DEFAULT 1`);
+      await db.execute(sql`ALTER TABLE sollicitant_dossiers ADD COLUMN IF NOT EXISTS intake_revisie integer NOT NULL DEFAULT 0`);
+      await db.execute(sql`CREATE TABLE IF NOT EXISTS intake_antwoorden (
+  id            serial PRIMARY KEY,
+  candidate_id  integer NOT NULL,
+  versie        integer NOT NULL DEFAULT 2,
+  onderdeel     text NOT NULL DEFAULT 'intake',
+  vraag         text NOT NULL,
+  waarde        jsonb,
+  bron          text NOT NULL,
+  status        text NOT NULL,
+  door          text,
+  door_user_id  integer,
+  at            timestamp NOT NULL DEFAULT now()
+)`);
+      await db.execute(sql`CREATE INDEX IF NOT EXISTS intake_antwoorden_kandidaat_idx ON intake_antwoorden (candidate_id)`);
+    },
+  },
 ];
 
 /**

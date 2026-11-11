@@ -989,6 +989,20 @@ export const candidates = pgTable("candidates", {
   whatsappOptInChangedAt: timestamp("whatsapp_opt_in_changed_at"),
   whatsappOptInReason: text("whatsapp_opt_in_reason"),
 
+  // Aanmeldformulier 3 en Kandidaten 3.0 (migratie 0032, alleen nieuwe kolommen).
+  aanmeldVersie: text("aanmeld_versie"),               // '3' bij het nieuwe formulier
+  functieEersteKeus: text("functie_eerste_keus"),      // bediening | keuken | afwas | housekeeping | frontoffice | logistiek
+  postcode: text("postcode"),                          // "1055 AB"
+  woonland: text("woonland"),                          // alleen bij "Ik woon nog niet in Nederland"
+  whatsappNummer: text("whatsapp_nummer"),             // E.164, alleen als anders dan phone
+  gesprekstaal: text("gesprekstaal"),                  // nl | en
+  bronDetails: jsonb("bron_details"),                  // ingang, chip, utm, vacature, branche, herkomst
+  whatsappToestemmingOp: timestamp("whatsapp_toestemming_op"),
+  whatsappToestemmingVersie: text("whatsapp_toestemming_versie"),
+  aanmeldSleutel: text("aanmeld_sleutel"),             // tegen dubbel versturen
+  plannerUserId: integer("planner_user_id"),
+  plannerSinds: timestamp("planner_sinds"),
+
   // Timestamps
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
@@ -2048,6 +2062,7 @@ export const adminNotificationTypeEnum = pgEnum("admin_notification_type", [
   "staffing_request",    // Nieuwe aanvraag van een bedrijf
   "interview_reminder",  // Gesprek vandaag
   "contact_bericht",     // Bericht via het contactformulier
+  "job_planner",         // Job, de AI-recruiter: een collega moet kijken
 ]);
 
 export const adminNotifications = pgTable("admin_notifications", {
@@ -2577,3 +2592,235 @@ export type OnboardingTemplateBijlage = typeof onboardingTemplateBijlagen.$infer
 export type OnboardingTemplateMetBijlagen = OnboardingTemplate & {
   bijlagen?: (OnboardingBijlage & { koppelingId: number; volgorde: number })[];
 };
+
+// ─── Job, de AI-recruiter (bouwplan Job en testomgeving, november 2026) ─────
+//
+// Vier nieuwe tabellen, puur additief. Ze worden aangemaakt door
+// server/ensureSchema.ts (migratie 0030, migrations/manual/0030_job/).
+// Bestaande tabellen worden niet aangeraakt; Job schrijft alleen in bestaande
+// tekstvelden van candidates die de planner al leest (zie shared/jobRegels.ts,
+// profielVelden) en zet bij een geboekt gesprek interview_date en interview_time.
+
+/** Eén gesprek met Job per kandidaat. */
+export const jobGesprekken = pgTable("job_gesprekken", {
+  id: serial("id").primaryKey(),
+  candidateId: integer("candidate_id").notNull().unique(),
+  /** Willekeurige sleutel voor de persoonlijke link naar het webgesprek. */
+  token: text("token").notNull().unique(),
+  /** 'whatsapp' of 'web' (ook de simulator in de testomgeving). */
+  kanaal: text("kanaal").notNull().default("web"),
+  taal: text("taal").notNull().default("nl"),
+  status: text("status").notNull().default("bezig"),
+  velden: jsonb("velden").$type<Record<string, unknown>>().notNull().default({}),
+  laatsteOnderwerp: text("laatste_onderwerp"),
+  twijfels: jsonb("twijfels").$type<string[]>().notNull().default([]),
+  herinneringen: integer("herinneringen").notNull().default(0),
+  herinneringAt: timestamp("herinnering_at"),
+  laatsteInkomendAt: timestamp("laatste_inkomend_at"),
+  laatsteActiviteitAt: timestamp("laatste_activiteit_at").defaultNow().notNull(),
+  gestartAt: timestamp("gestart_at").defaultNow().notNull(),
+  afgerondAt: timestamp("afgerond_at"),
+  bijgewerktAt: timestamp("bijgewerkt_at").defaultNow().notNull(),
+}, (t) => ({
+  statusIdx: index("job_gesprekken_status_idx").on(t.status),
+}));
+
+/** Alle berichten van en naar Job, voor het webgesprek en de kandidaatkaart. */
+export const jobBerichten = pgTable("job_berichten", {
+  id: serial("id").primaryKey(),
+  gesprekId: integer("gesprek_id").notNull(),
+  /** 'in' = van de kandidaat, 'uit' = van Job. */
+  richting: text("richting").notNull(),
+  tekst: text("tekst").notNull().default(""),
+  keuzes: jsonb("keuzes").$type<string[]>(),
+  /** 'cv_upload' of 'planning': wat het webgesprek onder het bericht toont. */
+  extra: text("extra"),
+  bijlage: text("bijlage"),
+  kanaal: text("kanaal").notNull().default("web"),
+  aangemaaktAt: timestamp("aangemaakt_at").defaultNow().notNull(),
+}, (t) => ({
+  gesprekIdx: index("job_berichten_gesprek_idx").on(t.gesprekId),
+}));
+
+/**
+ * Kennismakingen die Job inplant. De unieke index op interviewer, datum en
+ * tijd (alleen voor status 'gepland') maakt dubbel boeken onmogelijk: als twee
+ * kandidaten tegelijk hetzelfde moment kiezen, krijgt één het.
+ */
+export const jobAfspraken = pgTable("job_afspraken", {
+  id: serial("id").primaryKey(),
+  candidateId: integer("candidate_id").notNull(),
+  gesprekId: integer("gesprek_id"),
+  interviewer: text("interviewer").notNull(),
+  datum: date("datum").notNull(),
+  tijd: text("tijd").notNull(),
+  status: text("status").notNull().default("gepland"),
+  herinneringVerstuurdAt: timestamp("herinnering_verstuurd_at"),
+  /** De kandidaat tikte "Ik kom" (vinkje in het weekoverzicht). */
+  bevestigdAt: timestamp("bevestigd_at"),
+  aangemaaktAt: timestamp("aangemaakt_at").defaultNow().notNull(),
+}, (t) => ({
+  vrijIdx: uniqueIndex("job_afspraken_vrij_idx").on(t.interviewer, t.datum, t.tijd).where(sql`status = 'gepland'`),
+  kandidaatIdx: index("job_afspraken_kandidaat_idx").on(t.candidateId),
+}));
+
+/** Werktijden per interviewer. Leeg = de standaard uit shared/jobPlanning.ts. */
+export const jobInterviewers = pgTable("job_interviewers", {
+  id: serial("id").primaryKey(),
+  naam: text("naam").notNull().unique(),
+  /** Werkdagen, 1 = maandag … 7 = zondag, komma-gescheiden: "1,2,3,4,5". */
+  dagen: text("dagen").notNull().default("1,2,3,4,5"),
+  van: text("van").notNull(),
+  tot: text("tot").notNull(),
+  pauzeVan: text("pauze_van"),
+  pauzeTot: text("pauze_tot"),
+  actief: boolean("actief").notNull().default(true),
+  bijgewerktAt: timestamp("bijgewerkt_at").defaultNow().notNull(),
+});
+
+export type JobGesprek = typeof jobGesprekken.$inferSelect;
+export type JobBericht = typeof jobBerichten.$inferSelect;
+export type JobAfspraak = typeof jobAfspraken.$inferSelect;
+export type JobInterviewer = typeof jobInterviewers.$inferSelect;
+
+// ─── Sollicitanten (Hotels): van gesprek tot Onboarding of Archief ──────────
+// Bron: borden I tot en met J2 en het bouwplan, stappen D1 tot en met D10.
+// Eén dossier per kandidaat; de antwoorden van de intake, de beoordeling en
+// de check staan als JSON, zodat er niets aan de tabel candidates verandert.
+// Regels en berekeningen: shared/sollicitantRegels.ts. Migratie 0031.
+
+export const sollicitantDossiers = pgTable("sollicitant_dossiers", {
+  id: serial("id").primaryKey(),
+  candidateId: integer("candidate_id").notNull(),
+  stap: text("stap").notNull().default("gesprek_gepland"),
+  stapSinds: timestamp("stap_sinds").defaultNow().notNull(),
+  branche: text("branche"),
+  interviewer: text("interviewer"),
+  intakeStatus: text("intake_status").notNull().default("niet_gestart"),
+  intakeStap: integer("intake_stap").notNull().default(1),
+  intake: jsonb("intake").notNull().default({}),
+  intakeDoor: text("intake_door"),
+  intakeAfgerondAt: timestamp("intake_afgerond_at"),
+  beoordeling: jsonb("beoordeling").notNull().default({}),
+  beoordeeldDoor: text("beoordeeld_door"),
+  beoordeeldAt: timestamp("beoordeeld_at"),
+  controle: jsonb("controle").notNull().default({}),
+  twijfelVan: text("twijfel_van"),
+  twijfelDoor: text("twijfel_door"),
+  twijfelAt: timestamp("twijfel_at"),
+  geaccepteerdDoor: text("geaccepteerd_door"),
+  geaccepteerdAt: timestamp("geaccepteerd_at"),
+  geaccepteerdVia: text("geaccepteerd_via"),
+  gearchiveerdUit: text("gearchiveerd_uit"),
+  archiefReden: text("archief_reden"),
+  archiefRedenTekst: text("archief_reden_tekst"),
+  gearchiveerdDoor: text("gearchiveerd_door"),
+  gearchiveerdAt: timestamp("gearchiveerd_at"),
+  /** De status in candidates vóór archiveren of onboarden, voor Terugzetten. */
+  vorigeStatus: text("vorige_status"),
+  afwijsmailAt: timestamp("afwijsmail_at"),
+  /** Uitgeknipte pasfoto op de branchekleur, als data-URL (jpeg, ongeveer 40 kB). */
+  foto: text("foto"),
+  fotoOvergeslagen: boolean("foto_overgeslagen").notNull().default(false),
+  /** Met welke versie van het formulier de intake is afgenomen (1 = ONDERDELEN, 2 = shared/intakeV2.ts). Migratie 0034. */
+  intakeVersie: integer("intake_versie").notNull().default(1),
+  /** Telt op bij elke bewaring van een intake versie 2: voorkomt dat twee mensen elkaar overschrijven. */
+  intakeRevisie: integer("intake_revisie").notNull().default(0),
+  aangemaaktAt: timestamp("aangemaakt_at").defaultNow().notNull(),
+  bijgewerktAt: timestamp("bijgewerkt_at").defaultNow().notNull(),
+}, (t) => ({
+  kandidaatIdx: uniqueIndex("sollicitant_dossiers_kandidaat_idx").on(t.candidateId),
+  stapIdx: index("sollicitant_dossiers_stap_idx").on(t.stap),
+}));
+
+export const sollicitantGebeurtenissen = pgTable("sollicitant_gebeurtenissen", {
+  id: serial("id").primaryKey(),
+  candidateId: integer("candidate_id").notNull(),
+  soort: text("soort").notNull(),
+  tekst: text("tekst").notNull(),
+  door: text("door"),
+  doorUserId: integer("door_user_id"),
+  data: jsonb("data"),
+  at: timestamp("at").defaultNow().notNull(),
+}, (t) => ({
+  kandidaatIdx: index("sollicitant_gebeurtenissen_kandidaat_idx").on(t.candidateId),
+}));
+
+// Intake versie 2: elk antwoord en elke correctie als eigen regel (alleen toevoegen, nooit wijzigen).
+// De actuele stand staat in sollicitant_dossiers.intake; hier staat hoe die tot stand kwam:
+// welke vraag, welke waarde, uit welke bron, door wie en wanneer. Migratie 0034.
+export const intakeAntwoorden = pgTable("intake_antwoorden", {
+  id: serial("id").primaryKey(),
+  candidateId: integer("candidate_id").notNull(),
+  versie: integer("versie").notNull().default(2),
+  onderdeel: text("onderdeel").notNull().default("intake"),   // intake | beoordeling
+  vraag: text("vraag").notNull(),
+  waarde: jsonb("waarde"),
+  bron: text("bron").notNull(),                                // gesprek | job | cv | formulier | interviewer
+  status: text("status").notNull(),                            // overgenomen | bevestigd | aangepast | ingevuld | gewist
+  door: text("door"),
+  doorUserId: integer("door_user_id"),
+  at: timestamp("at").defaultNow().notNull(),
+}, (t) => ({
+  kandidaatIdx: index("intake_antwoorden_kandidaat_idx").on(t.candidateId),
+}));
+export type IntakeAntwoord = typeof intakeAntwoorden.$inferSelect;
+
+export type SollicitantDossier = typeof sollicitantDossiers.$inferSelect;
+export type SollicitantGebeurtenis = typeof sollicitantGebeurtenissen.$inferSelect;
+
+// Mogelijke dubbele personen bij een aanmelding (bouwplan fase 1a, sectie 5).
+// Het systeem voegt nooit zelf samen; de planner kiest "Zelfde persoon" of "Iemand anders".
+export const kandidaatMogelijkeMatch = pgTable("kandidaat_mogelijke_match", {
+  id: serial("id").primaryKey(),
+  candidateId: integer("candidate_id").notNull(),
+  soort: text("soort").notNull(),                       // kandidaat | medewerker
+  matchId: integer("match_id").notNull(),
+  redenen: jsonb("redenen").$type<string[]>().notNull().default([]),
+  status: text("status").notNull().default("open"),     // open | zelfde_persoon | iemand_anders
+  beoordeeldDoor: integer("beoordeeld_door"),
+  beoordeeldOp: timestamp("beoordeeld_op"),
+  aangemaaktOp: timestamp("aangemaakt_op").defaultNow().notNull(),
+}, (t) => ({
+  kandidaatIdx: index("kandidaat_mogelijke_match_kandidaat_idx").on(t.candidateId),
+}));
+export type KandidaatMogelijkeMatch = typeof kandidaatMogelijkeMatch.$inferSelect;
+
+// Job 3.0, fase 4: cv-analyse en kandidaatmatch (migratie 0033). Alleen nieuwe tabellen.
+export const cvAnalyses = pgTable("cv_analyses", {
+  id: serial("id").primaryKey(),
+  candidateId: integer("candidate_id").notNull(),
+  bestand: text("bestand").notNull(),
+  soort: text("soort").notNull(),                       // pdf | word | afbeelding | anders
+  status: text("status").notNull(),                     // klaar | niet_leesbaar | geen_tekst | afschermen | geen_ai | fout
+  tekens: integer("tekens"),
+  periodes: jsonb("periodes").$type<unknown[]>().notNull().default([]),
+  certificaten: jsonb("certificaten").$type<string[]>().notNull().default([]),
+  model: text("model"),
+  fout: text("fout"),
+  aangemaaktOp: timestamp("aangemaakt_op").defaultNow().notNull(),
+}, (t) => ({
+  kandidaatIdx: index("cv_analyses_kandidaat_idx").on(t.candidateId),
+}));
+export type CvAnalyse = typeof cvAnalyses.$inferSelect;
+
+export const kandidaatMatches = pgTable("kandidaat_matches", {
+  id: serial("id").primaryKey(),
+  candidateId: integer("candidate_id").notNull(),
+  cvAnalyseId: integer("cv_analyse_id"),
+  functie: text("functie").notNull(),
+  toestand: text("toestand").notNull(),                 // score | onvoldoende | eis_niet_voldaan
+  score: integer("score"),
+  laag: integer("laag"),
+  hoog: integer("hoog"),
+  dekking: integer("dekking").notNull(),
+  voorlopig: boolean("voorlopig").notNull().default(false),
+  onzekerheid: text("onzekerheid").notNull(),
+  eis: text("eis").notNull(),
+  label: text("label").notNull(),
+  invoer: jsonb("invoer").notNull(),
+  aangemaaktOp: timestamp("aangemaakt_op").defaultNow().notNull(),
+}, (t) => ({
+  kandidaatIdx: index("kandidaat_matches_kandidaat_idx").on(t.candidateId),
+}));
+export type KandidaatMatch = typeof kandidaatMatches.$inferSelect;

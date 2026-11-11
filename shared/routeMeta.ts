@@ -473,6 +473,34 @@ export const ROUTE_META: RouteMeta[] = [
     changefreq: "monthly",
   },
   {
+    path: "/aanmelden/ontvangen",
+    title: "Aanmelding ontvangen | EXTRA",
+    description:
+      "Je aanmelding bij EXTRA is binnen. Job, onze AI-recruiter, stuurt je nu een bericht met een paar korte vragen; daarna plan je zelf je kennismaking.",
+    // Bedankpagina na het aanmeldformulier: niet indexeren en geen prerender.
+    noindex: true,
+    prerender: false,
+  },
+  {
+    path: "/en/apply/received",
+    title: "Application received | EXTRA",
+    description:
+      "Your application to EXTRA is in. Job, our AI recruiter, is sending you a message with a few quick questions; then you book your own meeting at our office.",
+    noindex: true,
+    prerender: false,
+  },
+  {
+    path: "/job-gesprek",
+    title: "Gesprek met Job | EXTRA",
+    description:
+      "Je persoonlijke gesprek met Job, de AI-recruiter van EXTRA. Beantwoord een paar korte vragen en plan zelf je kennismaking op ons kantoor in Amsterdam.",
+    // Noindex en nofollow: deze pagina werkt alleen met een persoonlijke link
+    // uit een mail of WhatsApp-bericht van Job. Geen prerender: zonder link
+    // valt er niets te tonen.
+    noindex: true,
+    prerender: false,
+  },
+  {
     path: "/sollicitatieformulier",
     title: "Intakeformulier | EXTRA",
     description:

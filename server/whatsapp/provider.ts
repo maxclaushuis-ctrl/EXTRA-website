@@ -161,6 +161,27 @@ export async function sendText(to: string, body: string): Promise<ProviderSendRe
   return d360PostMessages({ messaging_product: 'whatsapp', to, type: 'text', text: { body } });
 }
 
+/** Stuur een bericht met maximaal drie knoppen via de actieve provider (zelfde Cloud API-vorm bij beide). */
+export async function sendButtons(to: string, body: string, knoppen: string[]): Promise<ProviderSendResult> {
+  if (activeProvider() === 'meta') {
+    return fromMetaResult(await metaClient.sendButtonsMessage(to, body, knoppen));
+  }
+  return d360PostMessages({
+    messaging_product: 'whatsapp', to, type: 'interactive',
+    interactive: { type: 'button', body: { text: body.slice(0, 1024) }, action: { buttons: knoppen.slice(0, 3).map((t, i) => ({ type: 'reply', reply: { id: `k${i + 1}`, title: t.slice(0, 20) } })) } },
+  });
+}
+
+/** Stuur een keuzelijst via de actieve provider (zelfde Cloud API-vorm bij beide). */
+export async function sendList(to: string, body: string, knop: string, secties: { titel: string; rijen: { id: string; titel: string; beschrijving?: string }[] }[]): Promise<ProviderSendResult> {
+  if (activeProvider() === 'meta') {
+    return fromMetaResult(await metaClient.sendListMessage(to, body, knop, secties));
+  }
+  const p: any = metaClient.lijstPayload(to, body, knop, secties);
+  delete p.recipient_type;
+  return d360PostMessages(p);
+}
+
 /** Stuur een template-bericht via de actieve provider. */
 export async function sendTemplate(
   to: string,
