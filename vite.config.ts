@@ -32,18 +32,15 @@ export default defineConfig({
     emptyOutDir: true,
     rollupOptions: {
       output: {
-        manualChunks: {
-          "vendor-react": ["react", "react-dom"],
-          "vendor-ui": [
-            "@radix-ui/react-dialog",
-            "@radix-ui/react-select",
-            "@radix-ui/react-dropdown-menu",
-            "@radix-ui/react-toast",
-            "@radix-ui/react-tabs",
-          ],
-          "vendor-motion": ["framer-motion"],
-          "vendor-charts": ["recharts"],
-          "vendor-forms": ["react-hook-form", "@hookform/resolvers", "zod"],
+        // Alleen React krijgt een vaste vendor-chunk; die heeft elke pagina
+        // nodig. Recharts, framer-motion, radix en de formulierbibliotheek
+        // deelt Rollup zelf op, per pagina die ze gebruikt. Vaste chunks voor
+        // die pakketten trokken hun afhankelijkheden mee (clsx, zod,
+        // d3-selection van reactflow), waardoor de homepage vendor-charts,
+        // -ui en -forms laadde (PageSpeed: "niet-gebruikt JavaScript").
+        manualChunks(id: string) {
+          if (/node_modules[\\/](react|react-dom|scheduler)[\\/]/.test(id)) return "vendor-react";
+          return undefined;
         },
       },
     },
