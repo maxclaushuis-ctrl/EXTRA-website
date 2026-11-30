@@ -22,7 +22,7 @@ import type { Express, Request, Response, NextFunction } from "express";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "../db";
 import {
-  candidates, employees, intakeAntwoorden, onboardingTemplates, sollicitantDossiers,
+  candidates, employees, intakeAntwoorden, onboardingTemplates, sollicitantDossiers, sollicitantGebeurtenissen,
   type Candidate, type SollicitantDossier,
 } from "@shared/schema";
 import { functieNaam, isAfwas, ingangBranche, referentieStatus, type Check } from "@shared/sollicitantRegels";
@@ -35,8 +35,10 @@ import type { Periode } from "@shared/kandidaatMatch";
 import { laatsteAnalyses, matchUit } from "../job/cvAnalyse";
 import {
   functiegroepVoor, planbordPayload, planbordProfiel, planbordProfielAan, profielSamenvatting, uitkomstTekst,
-  type PlanbordProfiel, type StapUitkomst,
+  CONTRACTEN, MAILTALEN, mailtaalVoorstel, opdrachtgeversUit, referentieTekst, viaNieuweFlow,
+  type Contract, type Mailtaal, type PlanbordExtra, type PlanbordProfiel, type StapStand, type StapUitkomst, type TemplateKeuze,
 } from "@shared/onboardingDoorzetten";
+import { cvOphaalbaar } from "../planbordCv";
 
 type Middleware = (req: Request, res: Response, next: NextFunction) => unknown;
 interface Wie { id: number | null; naam: string; voornaam: string }
@@ -282,42 +284,45 @@ export function registerIntakeV2Routes(
    */
   app.get(r("/onboardingmail/:id"), adminMiddleware, alleenAan, veilig(async (req, res) => {
     const c = await vind(req);
-    const { storage } = await import("../storage");
     const { isMailMock } = await import("../mail");
-    const templates = await db.select({ id: onboardingTemplates.id, naam: onboardingTemplates.naam, taal: onboardingTemplates.taal, functiegroep: onboardingTemplates.functiegroep, opdrachtgever: onboardingTemplates.opdrachtgever, content: onboardingTemplates.content })
-      .from(onboardingTemplates).where(eq(onboardingTemplates.actief, true)).orderBy(onboardingTemplates.naam);
-    const bruikbaar = templates.filter((t) => (t.content || "").trim()).map(({ content: _c, ...t }) => t);
+    const templates = await bruikbareTemplates();
     const groep = functiegroepVoor(c.functionType, (c as any).functieEersteKeus, isAfwas(c as any));
-    const voorstel = await storage.selecteerOnboardingTemplate({ taal: c.language || "Nederlands", functie: groep, opdrachtgever: null }).catch(() => undefined);
+    const taal = mailtaalVoorstel((c as any).gesprekstaal, c.language);
+    const m = await medewerkerRij(c.id);
     const test = process.env.TESTOMGEVING === "1";
     res.json({
-      templates: bruikbaar,
-      voorstel: voorstel && bruikbaar.some((t) => t.id === voorstel.id) ? voorstel.id : null,
-      email: c.email || null,
+      templates,
+      opdrachtgevers: opdrachtgeversUit(templates),
+      functiegroep: groep,
+      // Voorstel voor de taal; de planner bevestigt of kiest (verplicht).
+      taal: (m?.language && (MAILTALEN as readonly string[]).includes(m.language) ? m.language : taal) || null,
+      opdrachtgever: m?.opdrachtgever || null,
+      email: m?.email || c.email || null,
       mail: test ? (isMailMock() ? "mailvenster" : "geblokkeerd") : isMailMock() ? "uit" : "aan",
       planbord: test ? "testomgeving" : process.env.PLANBORD_WEBHOOK_URL && process.env.WEBHOOK_SECRET ? "aan" : "uit",
     });
   }));
 
   /**
-   * Van Onboarding naar het medewerkersdossier (besluit Max, 11 nov). Maakt de medewerker één keer
-   * aan, met dezelfde velden als de bestaande route /api/admin/candidates/:id/aannemen. Bij een
-   * nieuwe medewerker gaat daarna de gekozen onboardingmail uit en gaat hij via de bestaande
-   * webhook naar Planboard (shared/onboardingDoorzetten.ts). Mislukt een van die twee, dan blijft
-   * de medewerker staan en zegt de melding wat er nog moet. Bestaat de medewerker al, dan gebeurt
-   * er niets dubbel en wordt er niets verstuurd. In de testomgeving gaat er niets naar Planboard en
-   * gaat de mail alleen naar het mailvenster.
-   * De antwoorden blijven in het dossier van de kandidaat staan; de medewerker verwijst daarnaar.
+   * Van Onboarding naar het medewerkersdossier (besluit Max, 11 nov; volledige zending 30 nov 2026). Maakt de
+   * medewerker één keer aan, met de taal (verplicht) en, als ze bekend zijn, opdrachtgever, contract en
+   * startdatum: wat het oude venster "Aannemen als medewerker" ook vroeg. Daarna gaat de gekozen onboardingmail
+   * uit en gaat de medewerker met de volledige zending naar Planboard (shared/onboardingDoorzetten.ts).
+   * Mislukt een van die twee, dan blijft de medewerker staan; in het Onboarding-overzicht staat wat er nog moet
+   * en kan het opnieuw. Bestaat de medewerker al, dan gebeurt er niets dubbel. Alleen voor wie via de nieuwe flow
+   * is geaccepteerd: wie eerder is aangenomen, krijgt nooit een tweede mail of zending.
+   * In de testomgeving gaat er niets naar Planboard en gaat de mail alleen naar het mailvenster.
    */
   app.post(r("/medewerker/:id"), adminMiddleware, alleenAan, veilig(async (req, res) => {
     const c = await vind(req);
     const d = await h.zorgVoorDossier(c);
     if (d.stap !== "onboarding") throw h.Fout(409, "Een medewerker aanmaken kan pas vanuit Onboarding.");
     const w = await h.wie(req);
-    const t = req.body?.templateId;
-    const templateId = typeof t === "number" && Number.isInteger(t) && t > 0 ? t : null;
     const bestaand = await medewerkerVan(c.id);
     if (bestaand) return res.json({ medewerkerId: bestaand.id, nieuw: false });
+    if (!viaNieuweFlow(d)) throw h.Fout(409, `${c.firstName} is eerder aangenomen, buiten de nieuwe flow om. Daar hoort geen nieuwe onboardingmail of zending naar Planboard bij. Kijk in het oude overzicht Medewerkers.`);
+    const inv = startgegevens(h, req.body);
+    const templateId = templateIdUit(req.body);
     if (!c.email) throw h.Fout(400, `${c.firstName} heeft geen e-mailadres. Vul dat eerst in bij de persoonsgegevens.`);
     const [opMail] = await db.select({ id: employees.id, candidateId: employees.candidateId }).from(employees).where(sql`lower(${employees.email}) = ${c.email.toLowerCase()}`);
     if (opMail) {
@@ -329,7 +334,8 @@ export function registerIntakeV2Routes(
     try {
       const [e] = await db.insert(employees).values({
         firstName: c.firstName, lastName: c.lastName, email: c.email, phone: c.phone || null, birthDate: c.birthDate || null, city: c.city || null,
-        language: c.language || "Nederlands", functie: c.functionType, status: "nieuw", candidateId: c.id,
+        language: inv.taal, functie: c.functionType, opdrachtgever: inv.opdrachtgever, contractType: inv.contractType, startDate: inv.startDate,
+        status: "nieuw", candidateId: c.id,
       } as any).returning({ id: employees.id });
       await h.log(c.id, w, "medewerker", `Medewerker aangemaakt door ${w.voornaam}`);
       const mail = await onboardingmail(h, c, e.id, templateId, w);
@@ -342,12 +348,108 @@ export function registerIntakeV2Routes(
       throw fout;
     }
   }));
+
+  /** Opnieuw naar Planboard, als het de eerste keer niet lukte. Stuurt altijd de volledige zending. */
+  app.post(r("/medewerker/:id/planbord"), adminMiddleware, alleenAan, veilig(async (req, res) => {
+    const c = await vind(req);
+    const d = await h.zorgVoorDossier(c);
+    const m = await medewerkerVan(c.id);
+    if (d.stap !== "onboarding" || !m) throw h.Fout(409, "Maak eerst de medewerker aan.");
+    if (!viaNieuweFlow(d)) throw h.Fout(409, `${c.firstName} is eerder aangenomen. Daar hoort geen nieuwe zending naar Planboard bij.`);
+    const stand = (await standenVan([c.id])).get(c.id);
+    if (stand?.planbord.status === "verzonden") return res.json({ planbord: { status: "verzonden" }, melding: `${c.firstName} staat al in Planboard. Er is niets opnieuw verstuurd.` });
+    const w = await h.wie(req);
+    const planbord = await naarPlanbord(h, c, d, m.id, w);
+    res.json({ planbord, melding: planbord.status === "verzonden" ? `${c.firstName} is doorgezet naar Planboard.` : planbord.status === "mislukt" ? "Niet gelukt: Planboard gaf een fout. Probeer het later opnieuw." : `Niet naar Planboard (${planbord.reden || "overgeslagen"}).` });
+  }));
+
+  /** De onboardingmail alsnog versturen, met de gekozen template. */
+  app.post(r("/medewerker/:id/mail"), adminMiddleware, alleenAan, veilig(async (req, res) => {
+    const c = await vind(req);
+    const d = await h.zorgVoorDossier(c);
+    const m = await medewerkerRij(c.id);
+    if (d.stap !== "onboarding" || !m) throw h.Fout(409, "Maak eerst de medewerker aan.");
+    if (!viaNieuweFlow(d)) throw h.Fout(409, `${c.firstName} is eerder aangenomen. De mail verstuur je vanuit het oude overzicht Medewerkers.`);
+    if (m.onboardingSent) return res.json({ mail: { status: "verzonden" }, melding: `${c.firstName} heeft de onboardingmail al gekregen. Er is niets opnieuw verstuurd.` });
+    const templateId = templateIdUit(req.body);
+    if (!templateId) throw h.Fout(400, "Kies een template.");
+    const w = await h.wie(req);
+    const mail = await onboardingmail(h, c, m.id, templateId, w);
+    res.json({ mail, melding: mail.status === "verzonden" ? `Onboardingmail verstuurd (${mail.reden}).` : `Onboardingmail niet verstuurd: ${mail.reden || "onbekende fout"}.` });
+  }));
+}
+
+function templateIdUit(body: any): number | null {
+  const t = body?.templateId;
+  return typeof t === "number" && Number.isInteger(t) && t > 0 ? t : null;
+}
+
+/** De gegevens voor de start uit het venster. Taal is verplicht (besluit Max, 30 nov 2026), de rest mag leeg. */
+function startgegevens(h: Hulp, body: any): { taal: Mailtaal; opdrachtgever: string | null; contractType: Contract | null; startDate: string | null } {
+  const taal = body?.taal;
+  if (!(MAILTALEN as readonly string[]).includes(taal)) throw h.Fout(400, "Kies de taal van de mail.");
+  const og = typeof body?.opdrachtgever === "string" ? body.opdrachtgever.trim().slice(0, 120) : "";
+  const ct = body?.contractType;
+  if (ct != null && ct !== "" && !(CONTRACTEN as readonly string[]).includes(ct)) throw h.Fout(400, "Kies een geldig contract.");
+  const sd = typeof body?.startDate === "string" ? body.startDate.trim() : "";
+  if (sd && (!/^\d{4}-\d{2}-\d{2}$/.test(sd) || Number.isNaN(new Date(`${sd}T12:00:00Z`).getTime()))) throw h.Fout(400, "Vul een geldige startdatum in.");
+  return { taal: taal as Mailtaal, opdrachtgever: og || null, contractType: ct ? (ct as Contract) : null, startDate: sd || null };
+}
+
+/** Actieve templates met inhoud, voor het venster en het voorstel. */
+async function bruikbareTemplates(): Promise<TemplateKeuze[]> {
+  const rijen = await db.select({ id: onboardingTemplates.id, naam: onboardingTemplates.naam, taal: onboardingTemplates.taal, functiegroep: onboardingTemplates.functiegroep, opdrachtgever: onboardingTemplates.opdrachtgever, isStandaard: onboardingTemplates.isStandaard, content: onboardingTemplates.content })
+    .from(onboardingTemplates).where(eq(onboardingTemplates.actief, true)).orderBy(onboardingTemplates.naam);
+  return rijen.filter((t) => (t.content || "").trim()).map(({ content: _c, ...t }) => t);
+}
+
+async function medewerkerRij(candidateId: number) {
+  const [e] = await db.select({ id: employees.id, email: employees.email, language: employees.language, opdrachtgever: employees.opdrachtgever, contractType: employees.contractType, startDate: employees.startDate, onboardingSent: employees.onboardingSent })
+    .from(employees).where(eq(employees.candidateId, candidateId));
+  return e || null;
+}
+
+/**
+ * Per kandidaat de stand van de onboardingmail en van Planboard, voor het Onboarding-overzicht. De mail staat bij
+ * de medewerker (verstuurd, wanneer, welke template); de laatste poging voor mail en Planboard staat in de tijdlijn.
+ */
+export async function standenVan(ids: number[]): Promise<Map<number, { medewerkerId: number | null; mail: StapStand; planbord: StapStand }>> {
+  const uit = new Map<number, { medewerkerId: number | null; mail: StapStand; planbord: StapStand }>();
+  if (!ids.length) return uit;
+  const ms = await db.select({ id: employees.id, candidateId: employees.candidateId, onboardingSent: employees.onboardingSent, onboardingSentAt: employees.onboardingSentAt, onboardingTemplateId: employees.onboardingTemplateId })
+    .from(employees).where(inArray(employees.candidateId, ids));
+  const tplIds = ms.map((m) => m.onboardingTemplateId).filter((x): x is number => typeof x === "number");
+  const tpls = tplIds.length ? await db.select({ id: onboardingTemplates.id, naam: onboardingTemplates.naam }).from(onboardingTemplates).where(inArray(onboardingTemplates.id, tplIds)) : [];
+  const tplNaam = new Map(tpls.map((t) => [t.id, t.naam]));
+  const ev = await db.select({ candidateId: sollicitantGebeurtenissen.candidateId, soort: sollicitantGebeurtenissen.soort, tekst: sollicitantGebeurtenissen.tekst, data: sollicitantGebeurtenissen.data, at: sollicitantGebeurtenissen.at })
+    .from(sollicitantGebeurtenissen).where(and(inArray(sollicitantGebeurtenissen.candidateId, ids), inArray(sollicitantGebeurtenissen.soort, ["onboardingmail", "planbord"])))
+    .orderBy(desc(sollicitantGebeurtenissen.id));
+  const laatste = new Map<string, (typeof ev)[number]>();
+  for (const e of ev) { const k = `${e.candidateId}|${e.soort}`; if (!laatste.has(k)) laatste.set(k, e); }
+  const uitEvent = (e: (typeof ev)[number] | undefined, goed: RegExp): StapStand => {
+    if (!e) return { status: "nog_niet" };
+    const d = (e.data || {}) as { status?: string; reden?: string };
+    const status = d.status === "verzonden" || d.status === "mislukt" || d.status === "overgeslagen" ? d.status : goed.test(e.tekst) ? "verzonden" : /^Niet (doorgezet|verstuurd)|niet verstuurd:/i.test(e.tekst) ? "mislukt" : "overgeslagen";
+    // In de testomgeving gaat er bewust niets naar Planboard; voor het overzicht telt dat als gelukt.
+    if (status === "overgeslagen" && process.env.TESTOMGEVING === "1" && /^Testomgeving/.test(d.reden || "") && e.soort === "planbord") return { status: "verzonden", at: e.at ? new Date(e.at).toISOString() : null, uitleg: "Testomgeving: niet echt verstuurd" };
+    return { status, at: e.at ? new Date(e.at).toISOString() : null, uitleg: status === "verzonden" ? null : d.reden || null };
+  };
+  const perKandidaat = new Map(ms.filter((m) => m.candidateId != null).map((m) => [m.candidateId as number, m]));
+  for (const id of ids) {
+    const m = perKandidaat.get(id);
+    const mailEv = uitEvent(laatste.get(`${id}|onboardingmail`), /^Onboardingmail verstuurd/);
+    const mail: StapStand = m?.onboardingSent
+      ? { status: "verzonden", at: m.onboardingSentAt ? new Date(m.onboardingSentAt).toISOString() : mailEv.at || null, uitleg: (m.onboardingTemplateId && tplNaam.get(m.onboardingTemplateId)) || null }
+      : mailEv;
+    uit.set(id, { medewerkerId: m?.id ?? null, mail, planbord: uitEvent(laatste.get(`${id}|planbord`), /^Doorgezet naar Planboard/) });
+  }
+  return uit;
 }
 
 /** De gekozen onboardingmail versturen. Gooit nooit: de medewerker is er al. */
 async function onboardingmail(h: Hulp, c: Candidate, medewerkerId: number, templateId: number | null, w: Wie): Promise<StapUitkomst> {
   let uit: StapUitkomst;
-  if (!templateId) uit = { status: "overgeslagen", reden: "geen template gekozen" };
+  if (!templateId) uit = { status: "overgeslagen", reden: "geen mail gekozen" };
   else {
     try {
       const { isMailMock } = await import("../mail");
@@ -363,7 +465,7 @@ async function onboardingmail(h: Hulp, c: Candidate, medewerkerId: number, templ
   }
   const tekst = uit.status === "verzonden" ? `Onboardingmail verstuurd (${uit.reden}) door ${w.voornaam}`
     : uit.status === "mislukt" ? `Onboardingmail niet verstuurd: ${uit.reden}` : `Geen onboardingmail verstuurd (${uit.reden})`;
-  await h.log(c.id, w, "onboardingmail", tekst).catch(() => {});
+  await h.log(c.id, w, "onboardingmail", tekst, { status: uit.status, reden: uit.status === "verzonden" ? null : leesbareReden(uit.reden) }).catch(() => {});
   return uit;
 }
 
@@ -389,13 +491,46 @@ async function naarPlanbord(h: Hulp, c: Candidate, d: SollicitantDossier, medewe
   }
   try {
     const { sendPlanbordWebhook } = await import("../integrations/planbord-webhook");
-    const r = await sendPlanbordWebhook(planbordPayload(c as any, medewerkerId, profiel));
+    const r = await sendPlanbordWebhook(planbordPayload(c as any, medewerkerId, profiel, await zendingExtra(c, d)) as any);
     uit = { status: r.result, reden: r.reason === "testomgeving" ? "testomgeving" : r.reason?.startsWith("PLANBORD_WEBHOOK_URL") ? "koppeling niet ingesteld" : r.reason };
   } catch (fout: any) {
     uit = { status: "mislukt", reden: String(fout?.message || "onbekende fout").slice(0, 200) };
   }
   const wat = metProfiel ? `, ${profielSamenvatting(profiel)}` : "";
   const tekst = uit.status === "verzonden" ? `Doorgezet naar Planboard${wat}` : uit.status === "mislukt" ? `Niet doorgezet naar Planboard: ${uit.reden}` : `Niet naar Planboard (${uit.reden})${wat}`;
-  await h.log(c.id, w, "planbord", tekst).catch(() => {});
+  await h.log(c.id, w, "planbord", tekst, { status: uit.status, reden: uit.status === "verzonden" ? null : uit.status === "mislukt" ? "Planboard gaf een fout" : leesbareReden(uit.reden) }).catch(() => {});
   return uit;
+}
+
+/** De reden zoals hij in het Onboarding-overzicht staat: kort, met een hoofdletter. */
+function leesbareReden(r?: string | null): string | null {
+  const t = (r || "").trim().replace(/\.$/, "");
+  if (!t) return null;
+  if (t === "testomgeving") return "Testomgeving: er gaat niets naar Planboard";
+  if (t === "testomgeving zonder mailvenster") return "Testomgeving: mail staat hier uit";
+  if (/bijlage/i.test(t)) return "Bijlage kon niet geladen worden";
+  return (t.charAt(0).toUpperCase() + t.slice(1)).slice(0, 90);
+}
+
+/**
+ * Wat er naast de basisgegevens en het profiel meegaat: de gegevens voor het contract uit het venster (staan bij
+ * de medewerker), het nummer voor het cv, de ervaring, talen, zelfstandige taken en de referentie uit het dossier.
+ */
+async function zendingExtra(c: Candidate, d: SollicitantDossier): Promise<PlanbordExtra> {
+  const m = await medewerkerRij(c.id);
+  const i = d.intakeVersie === 2 && isV2(d.intake) ? d.intake : null;
+  const taal = m?.language && (MAILTALEN as readonly string[]).includes(m.language) ? (m.language as Mailtaal) : null;
+  const zelfstandig = Object.entries(i?.taken || {}).filter(([, t]) => t?.niveau === "zelfstandig").map(([naam]) => naam);
+  return {
+    taal,
+    opdrachtgever: m?.opdrachtgever || null,
+    contractType: (m?.contractType as Contract | null) || null,
+    startDate: m?.startDate ? String(m.startDate).slice(0, 10) : null,
+    cvOphaalbaar: cvOphaalbaar(c.cvFilename),
+    interviewer: (d.intakeDoor || d.geaccepteerdDoor || "").split(" ")[0] || null,
+    ervaringDuur: i?.ervaring_duur || null,
+    talen: (i?.talen || []).map((t) => t?.taal).filter((t): t is string => typeof t === "string"),
+    vaardigheden: zelfstandig,
+    referentie: referentieTekst((d.controle || null) as Check | null),
+  };
 }

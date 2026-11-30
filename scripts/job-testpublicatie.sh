@@ -2,7 +2,7 @@
 # Zet alles voor EXTRA-test in één keer klaar voor publicatie (TESTOMGEVING=1), zonder verrassingen:
 # eerst livegang (site, blog, presentaties), dan de testtak van Job.
 #
-#   git fetch -q origin job-agenda-1 && bash <(git show origin/job-agenda-1:scripts/job-testpublicatie.sh)
+#   git fetch -q origin overstap-1 && bash <(git show origin/overstap-1:scripts/job-testpublicatie.sh)
 #
 # 1. Controleert de actieve branch (verwacht: patches-okt) en lokale wijzigingen. Andere gewijzigde bestanden
 #    dan replit.nix en de eigen boekhouding van dit script (voor-job-rustig.txt, getest-job-rustig.txt, die
@@ -12,13 +12,13 @@
 # 3. Voegt origin/livegang en daarna origin/<tak> samen in de actieve branch (geen fast-forward). Wat er al in
 #    zit, wordt overgeslagen. Bij een conflict: afgebroken en terug naar de vastgelegde stand.
 # 4. Test precies deze commit: de typecheck (het aantal fouten mag niet stijgen ten opzichte van de stand
-#    ervoor), npm run job:test en npm run build. Alleen als alles slaagt, staat de commit in
+#    ervoor), npm run job:test, de tests van Sollicitanten en Onboarding en npm run build. Alleen als alles slaagt, staat de commit in
 #    getest-job-rustig.txt en mag hij gepubliceerd worden.
 # Faalt de typecheck, een test of de build, dan zet het script de branch zelf terug (git reset --keep, lokaal
 # werk blijft). Later terugzetten: git reset --keep voor-job-rustig (of de vorige publicatie in Replit).
 set -u
 [ "${TESTOMGEVING:-}" = "1" ] || { echo "Alleen in EXTRA-test (TESTOMGEVING=1). Er is niets veranderd."; exit 1; }
-TAK=${1:-job-agenda-1}
+TAK=${1:-overstap-1}
 VERWACHT=${2:-patches-okt}
 TAKKEN=${3:-"livegang $TAK"}
 cd "$(git rev-parse --show-toplevel)" || exit 1
@@ -81,9 +81,16 @@ if [ "$TSC_NA" -gt "$TSC_VOOR" ]; then
 fi
 npm run job:test > "$LOG/job-test.txt" 2>&1; T=$?
 echo "  npm run job:test: exitcode $T ($(grep -c '✗' "$LOG/job-test.txt") mislukte tests)"
+# Sollicitanten, Kandidaten en het doorzetten naar Medewerkers en Planboard (overstap 1 januari 2027).
+O=0
+for S in onboardingdoorzetten:test sollicitant:test kandidaat:test; do
+  npm run "$S" > "$LOG/$(echo "$S" | tr ':' '-').txt" 2>&1; C=$?
+  echo "  npm run $S: exitcode $C ($(grep -c '✗' "$LOG/$(echo "$S" | tr ':' '-').txt") mislukte tests)"
+  [ "$C" = "0" ] || { O=1; grep '✗' "$LOG/$(echo "$S" | tr ':' '-').txt" | head -10; }
+done
 npm run build > "$LOG/build.txt" 2>&1; B=$?
 echo "  npm run build: exitcode $B"
-if [ "$T" != "0" ] || [ "$B" != "0" ]; then
+if [ "$T" != "0" ] || [ "$B" != "0" ] || [ "$O" != "0" ]; then
   echo "Niet publiceren: een test of de build faalde. Uitvoer in $LOG."
   grep '✗' "$LOG/job-test.txt" | head -20
   git reset -q --keep "$VOOR" && echo "Teruggezet naar $VOOR (lokaal werk behouden). Er staat niets nieuws klaar."

@@ -30,7 +30,8 @@ import { nieuweAanmeldingenAan } from "@shared/kandidaatRegels";
 import { archiefNodig, ARCHIEF_REDEN_ONCOMPLEET, aanmeldingArchiverenAan } from "@shared/jobRegels";
 import { isV2, beoordelingV2Compleet, type BeoordelingV2 } from "@shared/intakeV2";
 import { afwijsmailAan, maakAfwijsmail, stuurAfwijsmail } from "./afwijsmail";
-import { intakeV2Aan, registerIntakeV2Routes, voortrajectVan, medewerkerVan, medewerkersVan, functieCtxVan } from "./intakeV2Routes";
+import { intakeV2Aan, registerIntakeV2Routes, voortrajectVan, medewerkerVan, functieCtxVan, standenVan } from "./intakeV2Routes";
+import { onboardingActie, oudeScores, viaNieuweFlow, type StapStand } from "@shared/onboardingDoorzetten";
 
 /** Kandidaatkaart 3 (nieuwe opmaak van het dossier in Kandidaten). In de testomgeving vanzelf aan, uit met KANDIDATEN_KAART3=0; elders alleen met KANDIDATEN_KAART3=1. */
 function kaart3Aan(): boolean {
@@ -217,6 +218,11 @@ async function lijst(stap: "beoordelen" | "ref_doc_check" | "extra_check") {
   return { rijen, kpi, tellers: await tellers() };
 }
 
+/**
+ * Onboarding (overstap 1 januari 2027, akkoord Max 30 nov 2026): per persoon wat er nog moet gebeuren.
+ * "Actie nodig" en "Klaar" zijn mensen die via de nieuwe flow zijn geaccepteerd. Wie eerder is aangenomen
+ * (via de oude route, of van vóór de overstap) staat onder "Eerder aangenomen", zonder knoppen.
+ */
 async function onboarding() {
   const dossiers = await db.select().from(sollicitantDossiers).where(eq(sollicitantDossiers.stap, "onboarding"));
   const metDossier = new Set((await db.select({ id: sollicitantDossiers.candidateId }).from(sollicitantDossiers)).map((r) => r.id));
@@ -224,13 +230,24 @@ async function onboarding() {
   const cs = ids.length ? await db.select().from(candidates).where(inArray(candidates.id, ids)) : [];
   const zonder = (await db.select().from(candidates).where(eq(candidates.status, "aangenomen"))).filter((c) => !metDossier.has(c.id));
   const dm = new Map(dossiers.map((d) => [d.candidateId, d]));
-  const medewerkers = await medewerkersVan([...cs, ...zonder].map((c) => c.id));
+  const standen = await standenVan([...cs, ...zonder].map((c) => c.id));
+  const nu = NU();
   return [...cs, ...zonder].map((c) => {
     const d = dm.get(c.id);
+    const st = standen.get(c.id);
+    const geaccepteerd = d?.geaccepteerdAt || c.updatedAt;
+    const nieuw = viaNieuweFlow(d);
+    const mail: StapStand = st?.mail || { status: "nog_niet" }, planbord: StapStand = st?.planbord || { status: "nog_niet" };
+    const actie = onboardingActie({ nieuw, medewerker: !!st?.medewerkerId, mail, planbord }, dagenSinds(geaccepteerd, nu));
+    const functie = functieNaam(c.functionType, isAfwas(c));
     return {
-      id: c.id, naam: naam(c), functie: functieNaam(c.functionType, isAfwas(c)), branche: brancheVan(c.functionType, d?.branche, isAfwas(c), ingangBranche(c.bronDetails)),
-      geaccepteerd: d?.geaccepteerdAt || c.updatedAt, interviewer: (d?.geaccepteerdDoor || d?.intakeDoor || "").split(" ")[0],
-      medewerkerId: medewerkers.get(c.id) ?? null, metDossier: !!d, intakeVersie: d?.intakeVersie ?? null,
+      id: c.id, naam: naam(c), functie, branche: brancheVan(c.functionType, d?.branche, isAfwas(c), ingangBranche(c.bronDetails)),
+      geaccepteerd, interviewer: (d?.geaccepteerdDoor || d?.intakeDoor || "").split(" ")[0],
+      medewerkerId: st?.medewerkerId ?? null, metDossier: !!d, intakeVersie: d?.intakeVersie ?? null,
+      tab: actie.tab, wat: actie.wat, reden: actie.reden, knop: actie.knop, kleur: actie.kleur,
+      // Voor Klaar: wanneer het lukte en welke template. Voor Eerder aangenomen: of de mail destijds verstuurd is.
+      mail: { status: mail.status, at: mail.at || null, template: mail.status === "verzonden" ? mail.uitleg || null : null },
+      planbord: { status: planbord.status, at: planbord.at || null },
     };
   }).sort((a, b) => new Date(b.geaccepteerd).getTime() - new Date(a.geaccepteerd).getTime());
 }
@@ -308,6 +325,11 @@ async function kaart(id: number) {
     voortraject: versie === 2 ? await voortrajectVan(c, g || null) : null,
     medewerker: await medewerkerVan(c.id),
     medewerkerKoppeling: intakeV2Aan(),
+    // Alleen wie via de nieuwe flow is geaccepteerd, krijgt de knop Medewerker aanmaken (en de knoppen om opnieuw te proberen).
+    nieuweFlow: viaNieuweFlow(d),
+    onboardingStand: (d?.stap || stapZonderDossier(c)) === "onboarding" ? (await standenVan([c.id])).get(c.id) || null : null,
+    // Scores uit het oude sollicitatieformulier, alleen lezen (besluit Max, 30 nov 2026).
+    oudeScores: oudeScores(c),
     job: g ? { velden: g.velden, twijfels: g.twijfels, status: g.status } : null,
     tijdlijn,
     afwijsmailAan: afwijsmailAan(),

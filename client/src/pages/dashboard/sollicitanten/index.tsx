@@ -94,7 +94,16 @@ export function SollicitantenV2({ ingang, oudeWeergave }: { ingang: Ingang; oude
 
 // ─── Onboarding (J) en Archief (J2) ─────────────────────────────────────────
 
-interface OnboardingRij { id: number; naam: string; functie: string; branche: keyof typeof BRANCHE; geaccepteerd: string; interviewer: string; medewerkerId?: number | null }
+interface OnboardingRij {
+  id: number; naam: string; functie: string; branche: keyof typeof BRANCHE; geaccepteerd: string; interviewer: string; medewerkerId?: number | null;
+  tab: "actie" | "klaar" | "eerder"; wat: string | null; reden: string | null; knop: "aanmaken" | "planbord" | "mail" | null; kleur: "geel" | "rood" | null;
+  mail: { status: string; at: string | null; template: string | null }; planbord: { status: string; at: string | null };
+}
+const ONBOARDING_TABS: { code: OnboardingRij["tab"]; naam: string; leeg: string }[] = [
+  { code: "actie", naam: "Actie nodig", leeg: "Niemand wacht op een actie." },
+  { code: "klaar", naam: "Klaar", leeg: "Nog niemand is helemaal rond." },
+  { code: "eerder", naam: "Eerder aangenomen", leeg: "Niemand van vóór de overstap." },
+];
 interface ArchiefRij { id: number; naam: string; voornaam: string; functie: string; branche: keyof typeof BRANCHE; gestoptIn: string; terugNaar: string; reden: string; datum: string; door: string; bewaardTot: string }
 
 function useZoeken<T extends { naam: string }>(rijen: T[] | null, datum: (r: T) => string) {
@@ -135,22 +144,78 @@ function Voet({ z }: { z: { lijst: unknown[]; pagina: number; setPagina: (f: (p:
   );
 }
 
+/**
+ * Onboarding (overstap 1 januari 2027, akkoord Max 30 nov 2026). Actie nodig: per persoon één regel met wat er
+ * nog moet en één knop. Klaar: wanneer de mail en Planboard lukten. Eerder aangenomen: iedereen van buiten de
+ * nieuwe flow, zonder knoppen, zodat er nooit een tweede mail of zending uitgaat.
+ */
 function OnboardingLijst({ open }: { open: (id: number) => void }) {
-  const { data, fout } = useData<OnboardingRij[]>("/api/sollicitanten/onboarding");
-  const z = useZoeken(data, (r) => r.geaccepteerd);
+  const { data, fout, opnieuw } = useData<OnboardingRij[]>("/api/sollicitanten/onboarding");
+  const [tab, setTab] = useState<OnboardingRij["tab"]>("actie");
+  const [bezig, setBezig] = useState<number | null>(null);
+  const inTab = useMemo(() => (data ? data.filter((r) => r.tab === tab) : null), [data, tab]);
+  const z = useZoeken(inTab, (r) => r.geaccepteerd);
+  const aantal = (t: OnboardingRij["tab"]) => (data || []).filter((r) => r.tab === t).length;
+  const onder = (r: OnboardingRij) => (r.functie === BRANCHE[r.branche].label ? r.functie : `${r.functie} · ${BRANCHE[r.branche].label}`);
+  async function planbord(r: OnboardingRij) {
+    if (bezig) return;
+    setBezig(r.id);
+    try {
+      const u = await api<{ melding: string }>(`/api/sollicitanten/medewerker/${r.id}/planbord`, { method: "POST", body: {} });
+      melding(u.melding); opnieuw();
+    } catch (e: any) { melding(e.message); }
+    finally { setBezig(null); }
+  }
+  const naamCel = (r: OnboardingRij) => <td><b>{r.naam}</b><span className="sv-onder">{onder(r)}</span></td>;
+  const datumCel = (r: OnboardingRij) => <td>{kortDatum(r.geaccepteerd)}<span className="sv-onder">{r.interviewer}</span></td>;
+  const gelukt = (st: { status: string; at: string | null }, extra?: string | null) => st.status === "verzonden"
+    ? <><span className="sv-vink">✓</span>{st.at ? kortDatum(st.at) : "Ja"}{extra ? <span className="sv-onder">{extra}</span> : null}</>
+    : <span className="sv-grijs">Onbekend</span>;
   return (
     <div className="sv-lijst">
       <Kop titel="Onboarding" uitleg="Iedereen die door de procedure is gekomen." z={z} />
       {fout && <div className="sv-fout">{fout}</div>}
-      <table className="sv-tabel">
-        <thead><tr><th>Naam</th><th>Functie</th><th>Branche</th><th>Geaccepteerd</th><th>Interviewer</th><th>In Medewerkers</th><th aria-label="Openen" /></tr></thead>
-        <tbody>{z.zichtbaar.map((r) => (
-          <tr key={r.id} className="klik" tabIndex={0} onClick={() => open(r.id)} onKeyDown={(e) => { if (e.key === "Enter") open(r.id); }}>
-            <td><b>{r.naam}</b></td><td>{r.functie}</td><td>{BRANCHE[r.branche].label}</td><td className="sv-grijs">{kortDatum(r.geaccepteerd)}</td><td className="sv-grijs">{r.interviewer}</td><td className="sv-grijs">{r.medewerkerId ? "✓ Aangemaakt" : "Nog niet"}</td><td className="sv-grijs" style={{ textAlign: "right" }}>›</td>
-          </tr>
-        ))}</tbody>
+      <div className="sv-tabs">
+        {ONBOARDING_TABS.map((t) => (
+          <button key={t.code} className={`tab ${tab === t.code ? "aan" : ""}`} onClick={() => { setTab(t.code); z.setPagina(() => 0); }}>{t.naam} {aantal(t.code)}</button>
+        ))}
+      </div>
+      <table className="sv-tabel sv-onb">
+        {tab === "actie" && <>
+          <thead><tr><th>Naam</th><th>Geaccepteerd</th><th>Wat moet er nog</th><th aria-label="Actie" /></tr></thead>
+          <tbody>{z.zichtbaar.map((r) => (
+            <tr key={r.id} className="klik" tabIndex={0} onClick={() => open(r.id)} onKeyDown={(e) => { if (e.key === "Enter") open(r.id); }}>
+              {naamCel(r)}{datumCel(r)}
+              <td><span className={`sv-punt ${r.kleur || ""}`} />{r.wat}<span className="sv-onder">{r.reden}</span></td>
+              <td style={{ textAlign: "right" }}>
+                {r.knop === "aanmaken" && <button className="sv-knop sv-knop-donker" onClick={(e) => { e.stopPropagation(); open(r.id); }}>Medewerker aanmaken</button>}
+                {r.knop === "planbord" && <button className="sv-knop" disabled={bezig === r.id} onClick={(e) => { e.stopPropagation(); void planbord(r); }}>{bezig === r.id ? "Bezig..." : "Opnieuw naar Planboard"}</button>}
+                {r.knop === "mail" && <button className="sv-knop" onClick={(e) => { e.stopPropagation(); open(r.id); }}>Mail versturen</button>}
+              </td>
+            </tr>
+          ))}</tbody>
+        </>}
+        {tab === "klaar" && <>
+          <thead><tr><th>Naam</th><th>Geaccepteerd</th><th>Onboardingmail</th><th>Planboard</th><th aria-label="Openen" /></tr></thead>
+          <tbody>{z.zichtbaar.map((r) => (
+            <tr key={r.id} className="klik" tabIndex={0} onClick={() => open(r.id)} onKeyDown={(e) => { if (e.key === "Enter") open(r.id); }}>
+              {naamCel(r)}{datumCel(r)}<td>{gelukt(r.mail, r.mail.template)}</td><td>{gelukt(r.planbord)}</td><td className="sv-grijs" style={{ textAlign: "right" }}>›</td>
+            </tr>
+          ))}</tbody>
+        </>}
+        {tab === "eerder" && <>
+          <thead><tr><th>Naam</th><th>Aangenomen</th><th>In Medewerkers</th><th>Onboardingmail</th><th aria-label="Openen" /></tr></thead>
+          <tbody>{z.zichtbaar.map((r) => (
+            <tr key={r.id} className="klik" tabIndex={0} onClick={() => open(r.id)} onKeyDown={(e) => { if (e.key === "Enter") open(r.id); }}>
+              {naamCel(r)}{datumCel(r)}
+              <td>{r.medewerkerId ? <><span className="sv-vink">✓</span>Ja</> : <><span className="sv-punt geel" />Nakijken<span className="sv-onder">Geen medewerker gekoppeld</span></>}</td>
+              <td>{r.mail.status === "verzonden" ? gelukt(r.mail, r.mail.template) : <span className="sv-grijs">{r.medewerkerId ? "Niet verstuurd" : ""}</span>}</td>
+              <td className="sv-grijs" style={{ textAlign: "right" }}>›</td>
+            </tr>
+          ))}</tbody>
+        </>}
       </table>
-      {data && !z.lijst.length && <Leeg>Nog niemand in Onboarding.</Leeg>}
+      {data && !z.lijst.length && <Leeg>{z.zoek ? "Niemand gevonden met die naam." : ONBOARDING_TABS.find((t) => t.code === tab)!.leeg}</Leeg>}
       <Voet z={z} />
     </div>
   );

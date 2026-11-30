@@ -11,7 +11,8 @@ import {
 } from "@shared/sollicitantRegels";
 import { isV2, type FunctieCtx, type IntakeV2, type Voortraject } from "@shared/intakeV2";
 import { JobGesprekPaneel } from "../JobBeheer";
-import { BeoordelingInvoerV2, BeoordelingLezenV2, ControlesKaart, Historie, IntakeSamenvattingV2, InzetKaart, KpiRijV2, MedewerkerKaart, WatZoekt, WeekpatroonKaart } from "./KaartV2";
+import { BeoordelingInvoerV2, BeoordelingLezenV2, ControlesKaart, Historie, IntakeSamenvattingV2, InzetKaart, KpiRijV2, MedewerkerKaart, OudeScoresKaart, WatZoekt, WeekpatroonKaart } from "./KaartV2";
+import type { OudeScores, StapStand } from "@shared/onboardingDoorzetten";
 import { AfwijzenDialoog } from "./Afwijzen";
 import {
   BrancheChip, Chip, Dialoog, Foto, Kaartje, Knop, Voortgang, api, dagDatum, kortDatum, langDatum, melding, tijdstip, useData,
@@ -41,6 +42,10 @@ export interface KaartData {
   voortraject?: Voortraject | null;
   medewerker?: { id: number; status: string } | null;
   medewerkerKoppeling?: boolean;
+  /** Via de nieuwe flow geaccepteerd? Anders "Eerder aangenomen": geen knoppen. */
+  nieuweFlow?: boolean;
+  onboardingStand?: { medewerkerId: number | null; mail: StapStand; planbord: StapStand } | null;
+  oudeScores?: OudeScores | null;
   job: null | { velden: Record<string, unknown>; twijfels: string[]; status: string };
   tijdlijn: { at: string; tekst: string }[];
   afwijsmailAan: boolean;
@@ -179,6 +184,8 @@ export function SollicitantKaart({ id, terug, naarLijst, startIntake }: {
       </>}
 
       {stap === "onboarding" && data.medewerkerKoppeling && <MedewerkerKaart data={data} bijgewerkt={opnieuw} />}
+      {/* Wie met het oude formulier is gesproken: de oude scores blijven hier vindbaar, alleen lezen. */}
+      {data.oudeScores && !v2 && <OudeScoresKaart scores={data.oudeScores} datum={k.gespreksdatum} />}
 
       {v2 ? <KpiRijV2 intake={v2} f={fctx} cvUitleg={data.voortraject?.cv.uitleg} voornaam={k.voornaam} /> : <KpiRij intake={intake} script={data.script} />}
 
