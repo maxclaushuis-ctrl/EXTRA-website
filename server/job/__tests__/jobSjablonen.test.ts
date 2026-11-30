@@ -2,7 +2,7 @@
  * Huistests: de WhatsApp-sjablonen van Job en de herinnering bij het plannen.
  * Run met:  npx tsx server/job/__tests__/jobSjablonen.test.ts
  */
-import { SJABLOON_DEFS, NAMEN, START_OUD, START_V2, componenten, sjabloonNaam, startParameters } from "../jobSjablonen";
+import { SJABLOON_DEFS, NAMEN, START_OUD, START_V2, HERINNERING_OUD, componenten, kiesSjabloon, sjabloonNaam, startParameters } from "../jobSjablonen";
 import { planHerinneringNodig, planHerinnering, nieuweState, teksten, ervaringWerk, type JobState } from "@shared/jobRegels";
 
 let geslaagd = 0;
@@ -14,7 +14,21 @@ function test(naam: string, ok: boolean, uitleg = "") {
 
 async function main() {
   test("acht sjablonen: vier soorten in NL en EN", SJABLOON_DEFS.length === 8 && (["start", "herinnering", "afspraak", "uitnodiging"] as const).every((s) => ["nl", "en"].every((t) => SJABLOON_DEFS.some((d) => d.soort === s && d.taal === t))));
-  test("namen zoals in docs/JOB.md", NAMEN.start === "job_start_v3" && START_OUD === "job_start" && NAMEN.herinnering === "job_herinnering" && NAMEN.afspraak === "job_afspraak" && NAMEN.uitnodiging === "job_uitnodiging");
+  test("namen zoals in docs/JOB.md", NAMEN.start === "job_start_v3" && START_OUD === "job_start" && NAMEN.herinnering === "job_herinnering_v2" && HERINNERING_OUD === "job_herinnering" && NAMEN.afspraak === "job_afspraak" && NAMEN.uitnodiging === "job_uitnodiging");
+  // Herinnering zonder "Liever bellen" (besluit Max, 30 nov 2026): een nieuwe naam, want Meta laat een goedgekeurd sjabloon niet aanpassen.
+  const her = SJABLOON_DEFS.filter((d) => d.soort === "herinnering");
+  test("herinnering: alleen de knop Verder / Continue", her.find((d) => d.taal === "nl")!.knoppen!.join() === "Verder" && her.find((d) => d.taal === "en")!.knoppen!.join() === "Continue");
+  test("geen enkel sjabloon heeft nog Liever bellen", SJABLOON_DEFS.every((d) => !(d.knoppen || []).some((k) => /bellen|call me/i.test(k))));
+  const goed = (naam: string, taal: string) => ({ naam, taal, status: "APPROVED" });
+  const kies = (taal: "nl" | "en", lijst: { naam: string; taal: string; status: string }[]) => JSON.stringify(kiesSjabloon("herinnering", taal, lijst));
+  test("herinnering: de nieuwe versie zodra Meta hem heeft goedgekeurd",
+    kies("nl", [goed("job_herinnering", "nl"), goed("job_herinnering_v2", "nl")]) === JSON.stringify({ naam: "job_herinnering_v2", taal: "nl", terugval: false }));
+  test("herinnering: nieuwe versie nog in behandeling, dan de eerste versie",
+    kies("nl", [goed("job_herinnering", "nl"), { naam: "job_herinnering_v2", taal: "nl", status: "PENDING" }]) === JSON.stringify({ naam: "job_herinnering", taal: "nl", terugval: false }));
+  test("herinnering: de taal gaat voor de versie",
+    kies("en", [goed("job_herinnering_v2", "nl"), goed("job_herinnering", "en")]) === JSON.stringify({ naam: "job_herinnering", taal: "en", terugval: false }));
+  test("herinnering: niets goedgekeurd, dan geen sjabloon", kies("nl", [{ naam: "job_herinnering_v2", taal: "nl", status: "REJECTED" }]) === "null");
+  test("afspraak kent geen oudere versie", JSON.stringify(kiesSjabloon("afspraak", "nl", [goed("job_herinnering", "nl")])) === "null");
   // Startsjabloon v2: de kern van elke eerste vraag past in "Vertel eens: {{3}}?" / "Tell me: {{3}}?"
   for (const taal of ["nl", "en"] as const) {
     for (const functie of ["housekeeping", "chef", "logistiek", "horecamedewerker", "frontoffice"]) {

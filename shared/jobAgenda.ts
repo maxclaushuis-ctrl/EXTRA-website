@@ -235,6 +235,19 @@ export function leesAfspraken(icsLijst: string[], van: string, tot: string): Age
   return uit.sort((a, b) => a.van.localeCompare(b.van));
 }
 
+/**
+ * Als leesAfspraken, maar één afspraak die niet te lezen is houdt de rest niet tegen: die wordt overgeslagen
+ * en geteld. Zo valt Job niet terug op alleen de vaste werktijden door één vreemde afspraak in de agenda.
+ */
+export function leesAfsprakenVeilig(icsLijst: string[], van: string, tot: string): { items: AgendaItem[]; overgeslagen: number } {
+  const items: AgendaItem[] = [];
+  let overgeslagen = 0;
+  for (const ics of icsLijst) {
+    try { items.push(...leesAfspraken([ics], van, tot)); } catch { overgeslagen++; }
+  }
+  return { items: items.sort((a, b) => a.van.localeCompare(b.van)), overgeslagen };
+}
+
 // ─── Van wie is een afspraak ─────────────────────────────────────────────────
 
 const normaal = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
@@ -419,4 +432,14 @@ export function agendaPlan(afspraken: GeplandeAfspraak[], aanwezig: AanwezigEven
   }
   // Een UID van Job zonder bekende afspraak (bijvoorbeeld buiten het venster) blijft staan.
   return { plaats, verwijder, goed };
+}
+
+// ─── Storing ─────────────────────────────────────────────────────────────────
+
+/** Mislukt het gelijk trekken zo lang achter elkaar, dan krijgt de planner één melding. */
+export const MELD_STORING_NA_MS = 15 * 60 * 1000;
+
+/** Is het tijd voor de ene melding over een storing? Eén haperende ronde is nog geen storing. */
+export function storingMelden(sinds: number | null, gemeld: boolean, nu: number): boolean {
+  return sinds !== null && !gemeld && nu - sinds >= MELD_STORING_NA_MS;
 }

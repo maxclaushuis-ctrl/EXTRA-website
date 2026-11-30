@@ -60,7 +60,18 @@ interface JobStatusInfo { aan: boolean; testomgeving: boolean; handmatigStarten:
 interface Rij { id: number; candidateId: number; voornaam: string; achternaam: string; functie: string; status: Status; kanaal: string; taal: string; twijfels: string[]; laatsteActiviteitAt: string; link: string }
 interface Interviewer { naam: string; dagen: number[]; van: string; tot: string; pauzeVan?: string | null; pauzeTot?: string | null; actief?: boolean }
 interface Afspraak { id: number; candidateId: number; voornaam: string; achternaam: string; functie: string; interviewer: string; datum: string; tijd: string; inAgenda?: boolean | null }
-interface AgendaKoppeling { aan: boolean; leesAgenda?: string; schrijfAgenda?: string; ok?: boolean; fout?: string | null; agendas?: string[]; afspraken?: number; perInterviewer?: Record<string, number>; gelezenAt?: string | null; gesyncAt?: string | null }
+interface AgendaKoppeling {
+  aan: boolean; leesAgenda?: string; schrijfAgenda?: string; ok?: boolean; fout?: string | null; agendas?: string[]; afspraken?: number; perInterviewer?: Record<string, number>; gelezenAt?: string | null; gesyncAt?: string | null;
+  schrijfOk?: boolean; schrijfFout?: string | null; gepland?: number; nogNietInAgenda?: number; opmerkingen?: string[];
+  laatsteRonde?: { at: string; fout: string | null; geplaatst: number; verwijderd: number; mislukt: number; misluktReden?: string | null } | null; storingSinds?: string | null;
+}
+const uurMin = (iso: string) => new Date(iso).toLocaleTimeString("nl-NL", { hour: "2-digit", minute: "2-digit" });
+/** Staan de geplande kennismakingen in de agenda? Eén zin voor de kaart Gedeelde agenda. */
+function staanErin(gepland: number, nogNiet: number): string {
+  if (!gepland) return "Er zijn nu geen geplande kennismakingen om te controleren.";
+  if (!nogNiet) return gepland === 1 ? "De ene geplande kennismaking staat erin." : `Alle ${gepland} geplande kennismakingen staan erin.`;
+  return `${nogNiet} van de ${gepland} geplande kennismakingen ${nogNiet === 1 ? "staat" : "staan"} er nog niet in. Job probeert het elke vijf minuten opnieuw.`;
+}
 interface Kandidaat { id: number; firstName: string; lastName: string; functionType: string; email: string | null }
 
 export function JobBeheer() {
@@ -250,15 +261,25 @@ export function JobBeheer() {
 
         <section style={kaart}>
           <h2 style={{ margin: "0 0 4px", fontSize: 15, fontWeight: 800 }}>Gedeelde agenda</h2>
-          <p style={{ margin: "0 0 10px", fontSize: 12.5, color: "#8A8478" }}>Job biedt geen tijden aan die in de agenda bezet zijn en zet geboekte kennismakingen er zelf in. Controleren leest alleen, er verandert niets.</p>
+          <p style={{ margin: "0 0 10px", fontSize: 12.5, color: "#8A8478" }}>Job biedt geen tijden aan die in de agenda bezet zijn en zet geboekte kennismakingen er zelf in. Controleren kijkt of lezen en schrijven werken en of alle kennismakingen in de agenda staan. Het leest alleen, er verandert niets.</p>
           <button type="button" style={knop()} disabled={controleren} onClick={() => void agendaControleren()}>{controleren ? "Controleren…" : "Agenda controleren"}</button>
           {koppeling && !koppeling.aan && <p style={{ fontSize: 13.5, marginTop: 10 }}>De koppeling staat uit. Zet de Secrets ICLOUD_AGENDA_GEBRUIKER en ICLOUD_AGENDA_WACHTWOORD.</p>}
           {koppeling?.aan && (
             <div style={{ fontSize: 13.5, marginTop: 10, display: "grid", gap: 4 }}>
-              {vlag(!!koppeling.ok, `Verbonden. Leest uit "${koppeling.leesAgenda}", schrijft in "${koppeling.schrijfAgenda}".`, `Niet gelukt: ${koppeling.fout || "onbekende fout"}`)}
+              {vlag(!!koppeling.ok, `Agenda "${koppeling.leesAgenda}" gelezen: hier kijkt Job wie bezet is.`, `Lezen uit "${koppeling.leesAgenda}" lukt niet: ${koppeling.fout || "geen oorzaak bekend"}`)}
               {koppeling.ok && <span>{koppeling.afspraken} afspraken in de komende twee weken. Bezette halfuren: {Object.entries(koppeling.perInterviewer || {}).map(([n, k]) => `${n} ${k}`).join(", ") || "geen"}.</span>}
+              {koppeling.schrijfOk !== undefined && vlag(!!koppeling.schrijfOk,
+                `Agenda "${koppeling.schrijfAgenda}" gevonden: hier zet Job de kennismakingen in. ${staanErin(koppeling.gepland || 0, koppeling.nogNietInAgenda || 0)}`,
+                `Schrijven in "${koppeling.schrijfAgenda}" lukt niet: ${koppeling.schrijfFout || "geen oorzaak bekend"}`)}
+              {(koppeling.opmerkingen || []).map((o) => <span key={o} style={{ color: "#A2321F" }}>Let op: {o}</span>)}
+              {koppeling.storingSinds && <span style={{ color: "#A2321F" }}>Bijwerken mislukt sinds {uurMin(koppeling.storingSinds)}.</span>}
+              {koppeling.laatsteRonde && (koppeling.laatsteRonde.fout
+                ? <span style={{ color: "#A2321F" }}>Laatste ronde om {uurMin(koppeling.laatsteRonde.at)} mislukt: {koppeling.laatsteRonde.fout}</span>
+                : koppeling.laatsteRonde.mislukt
+                  ? <span style={{ color: "#A2321F" }}>Laatste ronde om {uurMin(koppeling.laatsteRonde.at)}: {koppeling.laatsteRonde.mislukt === 1 ? "1 kennismaking kon" : `${koppeling.laatsteRonde.mislukt} kennismakingen konden`} niet in de agenda gezet worden{koppeling.laatsteRonde.misluktReden ? ` (${koppeling.laatsteRonde.misluktReden})` : ""}.</span>
+                  : <span style={{ color: "#8A8478" }}>Laatste ronde om {uurMin(koppeling.laatsteRonde.at)} gelukt{koppeling.laatsteRonde.geplaatst || koppeling.laatsteRonde.verwijderd ? `: ${koppeling.laatsteRonde.geplaatst} erin, ${koppeling.laatsteRonde.verwijderd} eruit` : ""}.</span>)}
+              {!koppeling.laatsteRonde && koppeling.gesyncAt && <span style={{ color: "#8A8478" }}>Laatst bijgewerkt: {uurMin(koppeling.gesyncAt)}</span>}
               {koppeling.agendas && <span style={{ color: "#8A8478" }}>Agenda's van het account: {koppeling.agendas.join(", ") || "geen"}</span>}
-              {koppeling.gesyncAt && <span style={{ color: "#8A8478" }}>Laatst bijgewerkt: {new Date(koppeling.gesyncAt).toLocaleTimeString("nl-NL", { hour: "2-digit", minute: "2-digit" })}</span>}
             </div>
           )}
         </section>

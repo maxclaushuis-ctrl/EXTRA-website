@@ -44,9 +44,26 @@ const TIMEOUT_MS = 12000;
 
 /** Een fout zonder geheimen: alleen de stap en de HTTP-status. */
 export class AgendaFout extends Error {
+  /** Herkenning die ook werkt als de klasse twee keer geladen is. */
+  readonly agendaFout = true;
   constructor(public stap: string, public status?: number) {
     super(status ? `${stap} gaf ${status}${status === 401 ? " (gebruiker of app-specifiek wachtwoord klopt niet)" : ""}` : stap);
   }
+}
+
+/**
+ * Een fout als leesbare regel voor het log en het dashboard. Een AgendaFout is al veilig. Van elke andere
+ * fout komt de echte omschrijving mee, maar zonder geheimen: het wachtwoord, de inlogkop en adressen met
+ * een wachtwoord erin worden weggehaald, en de regel is hooguit 240 tekens.
+ */
+export function foutUitleg(e: unknown, cfg?: Pick<AgendaConfig, "gebruiker" | "wachtwoord"> | null): string {
+  if (e instanceof AgendaFout || (e as { agendaFout?: unknown } | null)?.agendaFout === true) return String((e as Error).message);
+  let t = e instanceof Error ? `${e.name}: ${e.message}` : typeof e === "string" ? e : "";
+  const geheimen = cfg?.wachtwoord ? [cfg.wachtwoord, Buffer.from(`${cfg.gebruiker}:${cfg.wachtwoord}`).toString("base64")] : [];
+  for (const g of geheimen) t = t.split(g).join("***");
+  t = t.replace(/Basic\s+[A-Za-z0-9+\/=]+/g, "Basic ***").replace(/[a-z][a-z0-9+.-]*:\/\/[^\s/@]+@/gi, "***@");
+  t = t.replace(/\s+/g, " ").trim().slice(0, 240);
+  return `onverwachte fout (${t || "geen omschrijving"})`;
 }
 
 function ontsnap(s: string): string {
@@ -90,6 +107,44 @@ export function kalenderData(props: string): string | null {
 }
 
 export interface Kalender { naam: string; url: string }
+
+/** Dezelfde naam, los van hoofdletters, spaties, streepjes en andere leestekens: "EXTRA-test" is "EXTRA test". */
+export function naamSleutel(naam: string): string {
+  return naam.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "");
+}
+
+export interface KalenderKeuze {
+  /** De agenda die Job gebruikt, of null als er geen of geen eenduidige is. */
+  kalender: Kalender | null;
+  /** True: de naam klopt precies (op hoofdletters na). False: gevonden op een andere schrijfwijze. */
+  exact: boolean;
+  /** Meer dan één agenda met deze naam of schrijfwijze. */
+  dubbel: Kalender[];
+}
+
+/**
+ * Welke agenda hoort bij deze naam? Eerst precies dezelfde naam (hoofdletters maken niet uit). Is die er niet,
+ * dan een agenda die alleen in spaties, streepjes of leestekens verschilt, maar alleen als er precies één is.
+ */
+export function kiesKalender(lijst: Kalender[], naam: string): KalenderKeuze {
+  const gelijk = lijst.filter((k) => k.naam.trim().toLowerCase() === naam.trim().toLowerCase());
+  if (gelijk.length) return { kalender: gelijk[0], exact: true, dubbel: gelijk.length > 1 ? gelijk : [] };
+  const sleutel = naamSleutel(naam);
+  const los = sleutel ? lijst.filter((k) => naamSleutel(k.naam) === sleutel) : [];
+  if (los.length === 1) return { kalender: los[0], exact: false, dubbel: [] };
+  return { kalender: null, exact: false, dubbel: los };
+}
+
+/** Opmerkingen over de namen voor het dashboard: een andere schrijfwijze, of twee agenda's met dezelfde naam. */
+export function naamOpmerkingen(lijst: Kalender[], gezocht: string[]): string[] {
+  const uit: string[] = [];
+  for (const naam of Array.from(new Set(gezocht))) {
+    const k = kiesKalender(lijst, naam);
+    if (k.kalender && !k.exact) uit.push(`De agenda heet bij iCloud "${k.kalender.naam}". Job zoekt "${naam}" en gebruikt deze.`);
+    if (k.kalender && k.dubbel.length > 1) uit.push(`Er zijn ${k.dubbel.length} agenda's met de naam "${naam}". Job gebruikt de eerste. Geef de andere een andere naam, anders kijk je misschien in de verkeerde.`);
+  }
+  return uit;
+}
 
 export class IcloudAgenda {
   private home: string | null = null;
@@ -161,11 +216,13 @@ export class IcloudAgenda {
   }
 
   async kalender(naam: string): Promise<Kalender> {
-    const zoek = (l: Kalender[]) => l.find((k) => k.naam.trim().toLowerCase() === naam.trim().toLowerCase());
-    let k = zoek(await this.agendas());
-    if (!k) k = zoek(await this.agendas(true));
-    if (!k) throw new AgendaFout(`Agenda "${naam}" niet gevonden bij het account. Is hij gedeeld en geaccepteerd?`);
-    return k;
+    let lijst = await this.agendas();
+    let k = kiesKalender(lijst, naam);
+    if (!k.kalender) { lijst = await this.agendas(true); k = kiesKalender(lijst, naam); }
+    if (k.kalender) return k.kalender;
+    const namen = (l: Kalender[]) => l.map((x) => `"${x.naam}"`).join(", ");
+    if (k.dubbel.length) throw new AgendaFout(`Meerdere agenda's lijken op "${naam}": ${namen(k.dubbel)}. Geef er één precies de naam "${naam}".`);
+    throw new AgendaFout(`Agenda "${naam}" niet gevonden bij het account. Wel gevonden: ${lijst.length ? namen(lijst) : "geen enkele agenda"}. Is hij gedeeld en geaccepteerd?`);
   }
 
   /** Alle afspraken (als iCalendar) tussen twee momenten, met href. Herhalingen laat iCloud uitklappen. */

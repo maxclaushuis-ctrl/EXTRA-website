@@ -5,7 +5,7 @@
  */
 import {
   afspraakEvent, afspraakIdUitUid, afspraakTitel, afspraakUid, agendaPlan, amsterdamNaarUtc, bezetUitAgenda, functieLabel, herhalingen,
-  isOptie, leesAfspraken, noemtNaam, ontvouw, tekstIn, tekstUit, type AanwezigEvent, type GeplandeAfspraak,
+  isOptie, leesAfspraken, MELD_STORING_NA_MS, noemtNaam, ontvouw, storingMelden, tekstIn, tekstUit, type AanwezigEvent, type GeplandeAfspraak,
 } from "./jobAgenda";
 import { STANDAARD_INTERVIEWERS, vrijeMomenten } from "./jobPlanning";
 
@@ -135,6 +135,13 @@ test("Goede afspraak blijft", plan.goed.includes(2) && !plan.plaats.some((p) => 
 test("Verzet en geannuleerd: eruit, en het moment is weer vrij", plan.verwijder.map((e) => e.uid).sort().join(",") === [afspraakUid("test", 3), afspraakUid("test", 4)].sort().join(","));
 test("Andere tijd of titel: bijwerken", plan.plaats.some((p) => p.id === 5) && plan.plaats.some((p) => p.id === 6));
 test("Onbekend nummer, andere omgeving en afspraken van anderen: nooit weghalen", !plan.verwijder.some((e) => e.uid === afspraakUid("test", 9) || e.uid === afspraakUid("prod", 3) || e.uid === "a4"));
+
+// ─── Storing: wanneer hoort de planner het ──
+const t0 = Date.UTC(2026, 10, 30, 9, 0);
+test("Geen storing: geen melding", !storingMelden(null, false, t0));
+test("Eén haperende ronde is nog geen storing", !storingMelden(t0, false, t0) && !storingMelden(t0, false, t0 + 10 * 60 * 1000));
+test("Een kwartier achter elkaar mislukt: melding", MELD_STORING_NA_MS === 15 * 60 * 1000 && storingMelden(t0, false, t0 + 15 * 60 * 1000));
+test("Daarna niet nog een keer zolang de storing duurt", !storingMelden(t0, true, t0 + 3 * 60 * 60 * 1000));
 
 console.log(`\n${geslaagd} geslaagd, ${gefaald} gefaald`);
 process.exit(gefaald > 0 ? 1 : 0);

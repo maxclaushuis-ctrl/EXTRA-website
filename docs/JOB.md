@@ -32,7 +32,7 @@ testomgeving" (6 november 2026).
 | `JOB_ENABLED=1` | Job start na elke voltooide aanmelding en de herinneringen lopen elk uur. Zonder deze schakelaar doet Job niets uit zichzelf. |
 | `TESTOMGEVING=1` | Alleen in de testomgeving: Job mag met de hand gestart worden (simulator) en de klok mag vooruit. |
 | `JOB_WA_NUMMER` | Optioneel. Het nummer voor de wa.me-links in de mails. Zonder deze Secret haalt Job het nummer zelf op bij Meta. |
-| `JOB_WA_SJABLOON_START`, `_HERINNERING`, `_AFSPRAAK` | Optioneel. Alleen nodig als een sjabloon een andere naam heeft dan `job_start_v3`, `job_herinnering` of `job_afspraak`. Zonder deze Secrets gebruikt Job vanzelf het sjabloon zodra Meta het heeft goedgekeurd. |
+| `JOB_WA_SJABLOON_START`, `_HERINNERING`, `_AFSPRAAK` | Optioneel. Alleen nodig als een sjabloon een andere naam heeft dan `job_start_v3`, `job_herinnering_v2` of `job_afspraak`. Zonder deze Secrets gebruikt Job vanzelf het sjabloon zodra Meta het heeft goedgekeurd. |
 
 ### Job 3.0, fase 1 (staan standaard aan)
 
@@ -93,17 +93,19 @@ omdat Meta geen sjabloon goedkeurt dat met een variabele eindigt (ook niet met a
 
 Zolang `job_start_v3` nog niet in beide talen is goedgekeurd, gebruikt Job het eerste startsjabloon `job_start`.
 
-### 2. Herinnering: `job_herinnering`
+### 2. Herinnering: `job_herinnering_v2`
 
-Nederlands, met twee snelle-antwoordknoppen **Verder** en **Liever bellen**:
+Nederlands, met één snelle-antwoordknop **Verder**:
 
 > Hoi {{1}}, je aanmelding bij EXTRA is nog niet af. Nog een paar korte vragen, dan kun je meteen een kennismaking plannen. Zullen we verder?
 
-Engels, knoppen **Continue** en **Call me instead**:
+Engels, knop **Continue**:
 
 > Hi {{1}}, your application at EXTRA isn't finished yet. A few more quick questions, then you can book a meeting right away. Shall we continue?
 
 Voorbeeldwaarde: `Noor`
+
+De eerste versie `job_herinnering` had ook de knop **Liever bellen** (Engels: **Call me instead**). Een goedgekeurd sjabloon is bij Meta niet aan te passen, daarom heeft de versie zonder die knop een nieuwe naam. Zolang `job_herinnering_v2` nog niet is goedgekeurd, gebruikt Job de eerste versie.
 
 ### 3. Afspraak morgen: `job_afspraak`
 
@@ -175,6 +177,16 @@ Wisselen: alleen bij een duidelijke zin in de andere taal (minstens drie woorden
 - Verzetten: de oude afspraak krijgt status `verzet`, er wordt niets verwijderd.
 - Via WhatsApp blijft het plannen in WhatsApp: Job stuurt een keuzelijst ("Kies een moment") met de eerste vrije momenten, hoogstens drie per dag en negen in totaal, plus "Geen tijd die past". Een gekozen moment wordt meteen geboekt; de bevestiging komt in WhatsApp met een agendalink en een knop Verzetten. "Geen tijd die past" gaat naar een collega (status planner). Is een moment intussen weg, dan komt de lijst opnieuw. Zijn er geen vrije momenten of komt de lijst niet aan, dan stuurt Job zoals eerder de planlink.
 
+## Gedeelde agenda (iCloud)
+
+- Secrets: `ICLOUD_AGENDA_GEBRUIKER` en `ICLOUD_AGENDA_WACHTWOORD` (een app-specifiek wachtwoord). Uit met `AGENDA_KOPPELING=0`.
+- Job leest uit de agenda `EXTRA` wie bezet is en zet zijn eigen kennismakingen in `EXTRA` (in de testomgeving in `EXTRA test`). Andere namen: `ICLOUD_AGENDA_LEZEN` en `ICLOUD_AGENDA_SCHRIJVEN`.
+- De naam hoeft niet op de letter te kloppen: hoofdletters, spaties en streepjes maken niet uit (`EXTRA-test` is `EXTRA test`). Een agenda met precies de goede naam gaat altijd voor. Lijken er twee agenda's op de naam, dan kiest Job niet zelf en meldt hij beide namen.
+- Elke vijf minuten en na elke boeking trekt Job de agenda gelijk. Eén afspraak die Job niet kan lezen wordt overgeslagen en houdt de rest niet tegen.
+- Gaat er iets mis, dan staat de echte oorzaak in het log (`[Job agenda]`) en op de kaart Gedeelde agenda in het dashboard, altijd zonder het wachtwoord.
+- Mislukt het bijwerken een kwartier achter elkaar, dan krijgt de planner één melding met de oorzaak, hooguit één per 24 uur, ook na een herstart. Hetzelfde geldt voor de melding dat één kennismaking niet in de agenda kwam.
+- Agenda controleren (dashboard, tabblad Job) leest alleen: het laat zien of lezen en schrijven werken, of alle geplande kennismakingen in de agenda staan en hoe de laatste ronde afliep.
+
 ## Wanneer een collega moet kijken
 
 Job zet het gesprek op "Collega moet kijken" en maakt een melding in het
@@ -183,7 +195,7 @@ dashboard bij:
 - werkvergunning anders dan "arbeid vrij toegestaan";
 - chef of front office zonder ervaring;
 - een antwoord waar de AI aan twijfelt;
-- de kandidaat typt MENS of kiest "Liever bellen";
+- de kandidaat typt MENS of BELLEN (of tikt in een ouder bericht nog op "Liever bellen");
 - geen Nederlands en geen Engels: harde no-go, de collega wijst af met die reden.
 
 Geen reactie: herinnering na 22 uur, een tweede 48 uur later, en nog eens 48

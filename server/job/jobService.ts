@@ -22,10 +22,10 @@
 import { matchAan } from "./cvAnalyse";
 import { functieVan, isLabel, type AanmeldLabel } from "@shared/aanmeldLabels";
 import { randomBytes } from "crypto";
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNull, like, sql } from "drizzle-orm";
 import { db } from "../db";
 import { storage } from "../storage";
-import { candidates, jobAfspraken, jobBerichten, jobGesprekken, jobInterviewers, vacancyPosts, type JobGesprek } from "@shared/schema";
+import { adminNotifications, candidates, jobAfspraken, jobBerichten, jobGesprekken, jobInterviewers, vacancyPosts, type JobGesprek } from "@shared/schema";
 import { loonLabel } from "@shared/vacatureWeergave";
 import { agendaKnopAan, bevestigingWhatsapp, planHerinneringNodig, planHerinnering, bestandTijdensVragen, spraakBericht, vraag,
   alleenCvOpen, ervaringWerkVoor, cvAfrondingTekst, momentAntwoord, functieLabel, herinnering, herinneringNodig, herinneringSchema, binnenVerstuurvenster, herkenCommando, profielVelden, samenvatting, start, teksten, verwerk,
@@ -996,14 +996,53 @@ async function bezet(): Promise<Bezet[]> {
   return [...uitDatabase, ...uitAgenda.bezet.map(({ interviewer, datum, tijd }) => ({ interviewer, datum, tijd }))];
 }
 
+/** Zo lang krijgt de planner dezelfde melding over de agenda niet nog een keer. */
+const AGENDA_MELDING_RUST_MS = 24 * 60 * 60 * 1000;
+const AGENDA_STORING_TITEL = "Job: de agenda wordt niet bijgewerkt";
+const NIET_IN_AGENDA = "De kennismaking staat niet in de agenda.";
+
+/**
+ * Staat deze melding er de afgelopen 24 uur al? De telling in het geheugen begint na elke herstart opnieuw;
+ * door in de meldingen zelf te kijken krijgt de planner na een herstart niet hetzelfde opnieuw.
+ * Lukt het kijken niet, dan liever een dubbele melding dan geen.
+ */
+async function agendaMeldingBestaat(candidateId: number | null, stuk: string): Promise<boolean> {
+  try {
+    const sinds = new Date(Date.now() - AGENDA_MELDING_RUST_MS);
+    const rijen = await db.select({ id: adminNotifications.id }).from(adminNotifications)
+      .where(and(
+        eq(adminNotifications.type, "job_planner"), gte(adminNotifications.createdAt, sinds),
+        candidateId === null ? isNull(adminNotifications.candidateId) : eq(adminNotifications.candidateId, candidateId),
+        candidateId === null ? eq(adminNotifications.title, stuk) : like(adminNotifications.message, `%${stuk}%`),
+      )).limit(1);
+    return rijen.length > 0;
+  } catch { return false; }
+}
+
 /** Seintje aan de planner als een kennismaking niet in de agenda kwam. */
 async function nietInAgenda(candidateId: number) {
-  await meldPlanner(candidateId, "De kennismaking staat niet in de agenda. Zet hem er zelf in.");
+  if (await agendaMeldingBestaat(candidateId, NIET_IN_AGENDA)) return;
+  await meldPlanner(candidateId, `${NIET_IN_AGENDA} Zet hem er zelf in.`);
+}
+
+/** Eén melding als het gelijk trekken een kwartier achter elkaar mislukt, met de oorzaak erbij. */
+async function agendaStoring(reden: string) {
+  if (await agendaMeldingBestaat(null, AGENDA_STORING_TITEL)) return;
+  try {
+    await storage.createAdminNotification({
+      type: "job_planner",
+      title: AGENDA_STORING_TITEL,
+      message: `Job kan de gedeelde agenda al een kwartier niet bijwerken. Oorzaak: ${/[.?]$/.test(reden.trim()) ? reden.trim() : `${reden.trim()}.`} Kijk bij Job onder Gedeelde agenda. Zodra het weer werkt zet Job de geboekte kennismakingen er alsnog in.`,
+      link: "/dashboard?tab=job",
+    } as any);
+  } catch (e: any) {
+    console.error("[Job] melding over de agenda mislukt:", e?.message || e);
+  }
 }
 
 /** Trekt de agenda gelijk met de afspraken (na een boeking, verzetten of annuleren, en elke vijf minuten). */
 export function agendaBijwerken() {
-  return agendaSync(nietInAgenda);
+  return agendaSync(nietInAgenda, agendaStoring);
 }
 
 /** "Agenda controleren" in het dashboard: leest vers, wijzigt niets. */
