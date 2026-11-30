@@ -24,6 +24,8 @@ export interface KaartData {
     leeftijd: number | null; nationaliteit: string | null; zone: string | null; woonplaats: string | null; functie: string; functieNaam: string;
     afwas: boolean; twvNodig: boolean; heeftCv: boolean; status: string; gespreksdatum: string | null; gesprekstijd: string | null;
     talen: string | null; ervaring: string | null; beschikbaarheid: string | null; aangemeld: string; whatsapp: string; bewaardTot: string | null; postcode?: string | null; woonland?: string | null;
+    /** De taal die bij de aanmelding is gekozen (nl of en). */
+    gesprekstaal?: string | null;
     cv?: { naam: string; soort: "pdf" | "afbeelding" | "word" | "anders"; gecontroleerdDoor: string | null } | null;
   };
   stap: Stap; branche: Branche; script: Script; interviewer: string | null; bevestigd: boolean;
@@ -46,7 +48,7 @@ export interface KaartData {
   nieuweFlow?: boolean;
   onboardingStand?: { medewerkerId: number | null; mail: StapStand; planbord: StapStand } | null;
   oudeScores?: OudeScores | null;
-  job: null | { velden: Record<string, unknown>; twijfels: string[]; status: string };
+  job: null | { velden: Record<string, unknown>; twijfels: string[]; status: string; taal?: string | null };
   tijdlijn: { at: string; tekst: string }[];
   afwijsmailAan: boolean;
   /** De ingelogde gebruiker; die neemt de intake af. */

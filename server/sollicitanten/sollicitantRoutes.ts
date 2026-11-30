@@ -304,6 +304,7 @@ async function kaart(id: number) {
       afwas: !!c.canDoWashing, twvNodig: twvNodig(c, d), heeftCv: !!c.hasCv, status: c.status, gespreksdatum: c.interviewDate,
       gesprekstijd: c.interviewTime ? String(c.interviewTime).slice(0, 5) : null, talen: c.language, ervaring: c.horecaExperience,
       beschikbaarheid: c.availability, aangemeld: c.createdAt, whatsapp: c.whatsappOptInStatus, bewaardTot: c.retentionUntil, postcode: c.postcode, woonland: c.woonland,
+      gesprekstaal: c.gesprekstaal ?? null,
       cv: cvInfo(c, gebeurtenissen),
     },
     stap: (d?.stap || stapZonderDossier(c)) as Stap,
@@ -330,7 +331,8 @@ async function kaart(id: number) {
     onboardingStand: (d?.stap || stapZonderDossier(c)) === "onboarding" ? (await standenVan([c.id])).get(c.id) || null : null,
     // Scores uit het oude sollicitatieformulier, alleen lezen (besluit Max, 30 nov 2026).
     oudeScores: oudeScores(c),
-    job: g ? { velden: g.velden, twijfels: g.twijfels, status: g.status } : null,
+    // De taal van het gesprek met Job: het intakeformulier begint dan in dezelfde taal (Engels formulier, 30 nov 2026).
+    job: g ? { velden: g.velden, twijfels: g.twijfels, status: g.status, taal: g.taal } : null,
     tijdlijn,
     afwijsmailAan: afwijsmailAan(),
   };

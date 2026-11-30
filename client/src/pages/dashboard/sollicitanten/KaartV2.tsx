@@ -242,7 +242,10 @@ export function IntakeSamenvattingV2({ intake: i, voornaam, kandidaatId }: { int
   const lijst = (x: unknown) => (Array.isArray(x) && x.length ? x.join(", ") : "Nog niet bekend");
   const r = i.referentie;
   const delen: [string, [string, ReactNode][]][] = [
-    ["Opening", [["Aanleiding", of(i.aanleiding, "Niet genoteerd")]]],
+    ["Opening", [
+      ...(i.gesprekstaal === "en" ? [["Taal van het gesprek", "Engels"] as [string, ReactNode]] : []),
+      ["Aanleiding", of(i.aanleiding, "Niet genoteerd")],
+    ]],
     ["Talen", (i.talen || []).length ? (i.talen || []).map((t) => [t.taal, `${t.niveau ? lbl(TAALNIVEAUS, t.niveau) : "Niveau nog niet vastgesteld"} · ${t.bron === "gesprek" ? "gehoord in het gesprek" : "zegt de kandidaat zelf"}`] as [string, ReactNode]) : [["Talen", "Nog niet bekend"]]],
     ["Ervaring", [
       ["Ervaring in de functie", of(i.ervaring_duur)],

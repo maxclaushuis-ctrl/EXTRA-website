@@ -19,6 +19,7 @@
  */
 import { DAGDELEN, DAGEN_KORT, DISC, type Cel, type Check, type DiscLetter, type Raster } from "./sollicitantRegels";
 import { modelVoor } from "./kandidaatMatch";
+import { samenvattingEn, vul, type Taal } from "./intakeV2Taal";
 
 export const INTAKE_VERSIE = 2;
 
@@ -141,6 +142,8 @@ export interface IntakeV2 {
 
   /** Vrije notities van de interviewer. Geen BSN, IBAN of documentnummers. */
   notities?: string;
+  /** De taal waarin het gesprek wordt gevoerd (schakelaar NL / EN). Leeg: de taal van het gesprek met Job, anders Nederlands. */
+  gesprekstaal?: Taal;
 
   // Opening
   cv_bekeken?: boolean;
@@ -276,6 +279,7 @@ export const VRAGEN: Record<string, string> = {
   referentie: "Wie kan iets vertellen over hoe jij werkt, en mogen we die persoon benaderen?",
   vragen: "Wat wil je verder nog weten over werken via EXTRA?",
   notities: "Notities van de interviewer",
+  gesprekstaal: "Taal van het gesprek",
   communicatief: "Beoordeling: communicatieve vaardigheden",
   representatief: "Beoordeling: representatief",
   indruk: "Beoordeling: algehele indruk",
@@ -436,9 +440,10 @@ export function voorbereiding(v: Voortraject): Voorbereiding {
   return { bekend, ontbreekt, tegenstrijdig, bespreekpunten, werkgever: laatste?.werkgever || null };
 }
 
-/** De kernvraag bij Ervaring: met de werkgever als die echt bekend is, anders neutraal. */
-export function ervaringsvraag(werkgever: string | null): string {
-  return werkgever ? `Je hebt bij ${werkgever} gewerkt. Hoe zag een normale dienst er voor jou uit?` : "Hoe zag een normale dienst er voor jou uit op je laatste werkplek?";
+/** De kernvraag bij Ervaring: met de werkgever als die echt bekend is, anders neutraal. In de taal van het gesprek. */
+export function ervaringsvraag(werkgever: string | null, taal: Taal = "nl"): string {
+  return werkgever ? vul(taal, "Je hebt bij {werkgever} gewerkt. Hoe zag een normale dienst er voor jou uit?", { werkgever })
+    : vul(taal, "Hoe zag een normale dienst er voor jou uit op je laatste werkplek?", {});
 }
 
 const TAALWOORDEN: [RegExp, string][] = [[/nederlands|dutch/i, "Nederlands"], [/engels|english/i, "Engels"], [/arabisch|arabic/i, "Arabisch"], [/duits|german/i, "Duits"], [/frans|french/i, "Frans"], [/spaans|spanish/i, "Spaans"], [/pools|polish/i, "Pools"], [/turks|turkish/i, "Turks"], [/portugees|portuguese/i, "Portugees"], [/italiaans|italian/i, "Italiaans"]];
@@ -560,8 +565,14 @@ export function patroonKort(i: IntakeV2): string {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
-/** De samenvatting die de interviewer voorleest: hoogstens drie regels, alleen uit antwoorden. */
-export function samenvattingRegels(i: IntakeV2, voornaam: string): string[] {
+/** De samenvatting die de interviewer voorleest: hoogstens drie regels, alleen uit antwoorden. In de taal van het gesprek. */
+export function samenvattingRegels(i: IntakeV2, voornaam: string, taal: Taal = "nl"): string[] {
+  if (taal === "en") {
+    return samenvattingEn({
+      prioriteiten: keuzes(i.prioriteiten, i.prioriteiten_anders), keuzefactoren: keuzes(i.keuzefactoren, i.keuzefactoren_anders),
+      uren: i.uren, uren_min: i.uren_min, uren_max: i.uren_max, locaties: i.locaties, contact: i.contact, niet_terug: i.niet_terug, niet_terug_soort: i.niet_terug_soort,
+    });
+  }
   const uit: string[] = [];
   const pr = keuzes(i.prioriteiten, i.prioriteiten_anders);
   const loc = i.locaties === "vast" ? "werk je het liefst op vertrouwde plekken" : i.locaties === "afwisseling" ? "vind je afwisseling juist leuk" : "";

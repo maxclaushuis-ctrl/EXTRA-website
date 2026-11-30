@@ -83,7 +83,7 @@ npm run job:test > "$LOG/job-test.txt" 2>&1; T=$?
 echo "  npm run job:test: exitcode $T ($(grep -c '✗' "$LOG/job-test.txt") mislukte tests)"
 # Sollicitanten, Kandidaten, het doorzetten naar Medewerkers en Planboard (overstap 1 januari 2027), de intake en de dossierfoto.
 O=0
-for S in onboardingdoorzetten:test sollicitant:test kandidaat:test intake:test foto:test; do
+for S in onboardingdoorzetten:test sollicitant:test kandidaat:test intake:test intaketaal:test foto:test; do
   npm run "$S" > "$LOG/$(echo "$S" | tr ':' '-').txt" 2>&1; C=$?
   echo "  npm run $S: exitcode $C ($(grep -c '✗' "$LOG/$(echo "$S" | tr ':' '-').txt") mislukte tests)"
   [ "$C" = "0" ] || { O=1; grep '✗' "$LOG/$(echo "$S" | tr ':' '-').txt" | head -10; }

@@ -21,6 +21,7 @@ import {
   takenVoor, voorbereiding, vraagKort, werkvoorkeuren,
   type Actie, type Bron, type FunctieCtx, type Hoofdstuk, type IntakeV2, type Samengevoegd, type TaalAntwoord, type Voorbereiding,
 } from "@shared/intakeV2";
+import { beginTaal, kleinEn, vertaal, vertaalOpties, vul, type Taal } from "@shared/intakeV2Taal";
 import type { KaartData } from "./Kaart";
 import { feiten, gespreksmoment, initialen, punten, tegels, tijdlijn } from "@shared/startScherm";
 import { FotoMaker, IV_CSS, IntakeScherm } from "./Intake";
@@ -90,6 +91,8 @@ function foutReden(e: any): string {
   return String(e.message || `fout ${e.status}`).replace(/\.$/, "");
 }
 const vandaag = () => new Date().toISOString().slice(0, 10);
+const JA_NEE = [{ code: "ja", label: "Ja" }, { code: "nee", label: "Nee" }] as const;
+const TOESTEMMING = [{ code: "ja", label: "Ja, dat mag" }, { code: "nee", label: "Nee, nog niet" }] as const;
 const uurMin = (d: Date) => d.toLocaleTimeString("nl-NL", { hour: "2-digit", minute: "2-digit" });
 /** Antwoorden over beschikbaarheid: bij een wijziging hoort de datum waarop het voor het laatst is besproken. */
 const BESCHIKBAAR = new Set(["uren", "uren_min", "uren_max", "raster", "tijden", "patroon", "startdatum", "aankondiging", "lastminute"]);
@@ -121,6 +124,8 @@ function IntakeV2Scherm({ id, sluit, klaar, data }: { id: number; sluit: () => v
 
   const stand = useRef<IntakeV2 | null>(null);
   const nrRef = useRef(0);
+  /** De taal van het gesprek met Job, als die bekend is. */
+  const jobTaal = data.job?.taal === "en" || data.job?.taal === "nl" ? data.job.taal : null;
   const revisie = useRef(data.dossier?.intakeRevisie || 0);
   /** De laatste stand die de server bevestigde. Nodig om samen te voegen als er intussen elders is opgeslagen. */
   const basis = useRef<IntakeV2 | null>(null);
@@ -313,7 +318,16 @@ function IntakeV2Scherm({ id, sluit, klaar, data }: { id: number; sluit: () => v
     setConflict(null); setOpslag("rust");
   }
 
-  const p: Deel = { i: intake, zet, bevestig, data, f, vb, voornaam: k.voornaam };
+  // Het gesprek in het Engels: vragen, keuzes en voorleesteksten in het Engels. Opgeslagen wordt hetzelfde.
+  const taal: Taal = beginTaal(intake.gesprekstaal, jobTaal, data.kandidaat.gesprekstaal);
+  function kiesTaal(t: Taal) {
+    if (t === taal || !stand.current) return;
+    const nieuw = { ...stand.current, gesprekstaal: t };
+    stand.current = nieuw; setIntake(nieuw);
+    // Nog niet begonnen en nog op de voorbereiding: de keuze gaat mee bij de eerste keer opslaan, zonder de intake nu al te starten.
+    if (nrRef.current >= 1 || revisie.current > 0 || begonnen) plan();
+  }
+  const p: Deel = { i: intake, zet, bevestig, data, f, vb, voornaam: k.voornaam, taal };
   return (
     <div className="iv iv2">
       <style>{IV_CSS}{CSS2}</style>
@@ -321,6 +335,10 @@ function IntakeV2Scherm({ id, sluit, klaar, data }: { id: number; sluit: () => v
         <div className="i2-logo"><img src="/d3/logo-w.svg" alt="EXTRA" /></div>
         <div className="i2-wie"><span>Kennismaking</span><i aria-hidden>›</i><b>{k.naam}</b></div>
         <span className="i2-branche" style={{ background: BRANCHE[data.branche].vlak, color: BRANCHE[data.branche].tekst }}>{BRANCHE[data.branche].label}</span>
+        <div className="i2-gesprekstaal" role="radiogroup" aria-label="Taal van het gesprek">
+          {(["nl", "en"] as const).map((t) => <button key={t} role="radio" aria-checked={taal === t} className={taal === t ? "aan" : ""} onClick={() => kiesTaal(t)}>{t.toUpperCase()}</button>)}
+          {jobTaal && <small title="De taal van het gesprek met Job">Job: {jobTaal === "en" ? "Engels" : "Nederlands"}</small>}
+        </div>
         <span className="i2-door">Interviewer: {afnemer || "jij"}</span>
         <span className={`i2-opslag ${opslag}`} role="status" aria-live="polite">
           {opslag === "bezig" ? "Opslaan..." : opslag === "fout" ? <>Opslaan mislukt{reden ? ` (${reden})` : ""}, blijft op dit apparaat bewaard <button onClick={() => { clearTimeout(timer.current); void stuur(); }}>Nu opnieuw</button></>
@@ -365,7 +383,8 @@ function IntakeV2Scherm({ id, sluit, klaar, data }: { id: number; sluit: () => v
               {h.code === "beschikbaarheid" && <Beschikbaarheid {...p} />}
               {h.code === "afronden" && <Afronden {...p} />}
               {h.code === "foto" && (
-                <Vraag nr={1} tekst="Mogen we een foto van je maken voor je dossier?" hint="Vertel waarvoor: zodat de planner en de klant weten wie er komt. De foto is vrijwillig en telt nergens in mee.">
+                <Vraag nr={1} tekst={vertaal(taal, "Mogen we een foto van je maken voor je dossier?")} hint="Vertel waarvoor: zodat de planner en de klant weten wie er komt. De foto is vrijwillig en telt nergens in mee.">
+                  {taal === "en" && <JeZegt><p>{vertaal(taal, "Zodat de planner en de klant weten wie er komt. De foto is vrijwillig en telt nergens in mee.")}</p></JeZegt>}
                   <FotoMaker id={id} kleur={BRANCHE[data.branche].foto} branche={BRANCHE[data.branche].label} klaar={fotoKlaar} zetKlaar={setFotoKlaar} bestaand={data.dossier?.foto || null} />
                 </Vraag>
               )}
@@ -440,6 +459,8 @@ function IntakeV2Scherm({ id, sluit, klaar, data }: { id: number; sluit: () => v
 interface Deel {
   i: IntakeV2; zet: (p: Partial<IntakeV2>) => void; bevestig: (veld: string) => void;
   data: KaartData; f: FunctieCtx; vb: Voorbereiding; voornaam: string;
+  /** De taal van het gesprek: bepaalt alleen wat er staat, niet wat er wordt opgeslagen. */
+  taal: Taal;
 }
 
 function Icoon({ naam }: { naam: "cv" | "praat" | "notitie" | "lijst" }) {
@@ -475,8 +496,9 @@ function Bekend({ label, waarde, bron, veld, p }: { label?: string; waarde: stri
   );
 }
 /** Meerkeuze met een maximum. Is het maximum bereikt, dan zegt het scherm dat, in plaats van stil te wisselen. */
-function Chips({ opties, waarde, zet, max, anders, andersWaarde, zetAnders }: {
-  opties: string[]; waarde: string[]; zet: (w: string[]) => void; max?: number; anders?: boolean; andersWaarde?: string; zetAnders?: (t: string) => void;
+/** Meerkeuze. Opgeslagen wordt het Nederlandse label; in het Engels staat het Engelse label op de knop. */
+function Chips({ opties, waarde, zet, max, anders, andersWaarde, zetAnders, taal }: {
+  opties: string[]; waarde: string[]; zet: (w: string[]) => void; max?: number; anders?: boolean; andersWaarde?: string; zetAnders?: (t: string) => void; taal?: Taal;
 }) {
   const alle = anders ? [...opties, "Anders"] : opties;
   const vol = !!max && waarde.length >= max;
@@ -484,7 +506,7 @@ function Chips({ opties, waarde, zet, max, anders, andersWaarde, zetAnders }: {
     <div className="i2-chips" role="group">
       {alle.map((o) => {
         const aan = waarde.includes(o);
-        return <button key={o} className={aan ? "aan" : ""} aria-pressed={aan} disabled={!aan && vol} onClick={() => zet(aan ? waarde.filter((x) => x !== o) : [...waarde, o])}>{aan && <b aria-hidden>✓ </b>}{o}</button>;
+        return <button key={o} className={aan ? "aan" : ""} aria-pressed={aan} disabled={!aan && vol} onClick={() => zet(aan ? waarde.filter((x) => x !== o) : [...waarde, o])}>{aan && <b aria-hidden>✓ </b>}{vertaal(taal, o)}</button>;
       })}
     </div>
     {vol && <p className="i2-klein">Je hebt er {max} gekozen. Haal er eerst een weg om een andere te kiezen.</p>}
@@ -623,12 +645,12 @@ function CvPaneel({ data }: { data: KaartData }) {
 
 // ─── 1 Opening ──────────────────────────────────────────────────────────────
 
-function Opening({ i, zet, data, voornaam }: Deel & { afnemer: string }) {
+function Opening({ i, zet, data, voornaam, taal }: Deel & { afnemer: string }) {
   const k = data.kandidaat;
   return <>
     <JeZegt>
-      <p>Leuk dat je er bent, {voornaam}. We kijken vandaag welk werk bij je past en laten je zien hoe EXTRA werkt.</p>
-      {data.job && <p>Job heeft al wat informatie opgehaald. Daar gaan we op verder.</p>}
+      <p>{vul(taal, "Leuk dat je er bent, {voornaam}. We kijken vandaag welk werk bij je past en laten je zien hoe EXTRA werkt.", { voornaam })}</p>
+      {data.job && <p>{vertaal(taal, "Job heeft al wat informatie opgehaald. Daar gaan we op verder.")}</p>}
     </JeZegt>
     {(k.heeftCv || data.job) && (
       <div className="i2-vinkjes">
@@ -637,7 +659,7 @@ function Opening({ i, zet, data, voornaam }: Deel & { afnemer: string }) {
         {data.job && <label><input type="checkbox" checked={!!i.job_bekeken} onChange={(e) => zet({ job_bekeken: e.target.checked })} /> Ik heb het gesprek met Job bekeken</label>}
       </div>
     )}
-    <Vraag nr={1} tekst="Wat sprak je aan toen je EXTRA tegenkwam?" hint="Een korte notitie is genoeg. Dit telt nergens in mee.">
+    <Vraag nr={1} tekst={vertaal(taal, "Wat sprak je aan toen je EXTRA tegenkwam?")} hint="Een korte notitie is genoeg. Dit telt nergens in mee.">
       <Tekst label="Antwoord kandidaat" waarde={i.aanleiding} zet={(t) => zet({ aanleiding: t })} />
     </Vraag>
   </>;
@@ -645,7 +667,7 @@ function Opening({ i, zet, data, voornaam }: Deel & { afnemer: string }) {
 
 // ─── 2 Talen ────────────────────────────────────────────────────────────────
 
-function Talen({ i, zet, vb, ...rest }: Deel) {
+function Talen({ i, zet, vb, taal, ...rest }: Deel) {
   const talen = i.talen || [];
   const [ander, setAnder] = useState("");
   const bekend = vb.bekend.find((b) => b.label === "Talen");
@@ -653,12 +675,12 @@ function Talen({ i, zet, vb, ...rest }: Deel) {
   const voegToe = (taal: string) => { const t = taal.trim(); if (t && !talen.some((x) => x.taal.toLowerCase() === t.toLowerCase())) zet({ talen: [...talen, { taal: t, niveau: null, bron: "zelf" }] }); };
   const nogNiet = [...TALEN_VAST, ...TALEN_MEER].filter((t) => !talen.some((x) => x.taal === t));
   return <>
-    {bekend && <Bekend waarde={bekend.waarde} bron={bekend.bron} veld={i.bronnen?.talen ? "talen" : undefined} p={{ i, zet, vb, ...rest }} />}
-    <Vraag nr={1} tekst="In welke talen kun je op je werk goed overleggen?" hint="Leg per taal het niveau vast. Weet je het nog niet, laat het niveau dan open.">
+    {bekend && <Bekend waarde={bekend.waarde} bron={bekend.bron} veld={i.bronnen?.talen ? "talen" : undefined} p={{ i, zet, vb, taal, ...rest }} />}
+    <Vraag nr={1} tekst={vertaal(taal, "In welke talen kun je op je werk goed overleggen?")} hint="Leg per taal het niveau vast. Weet je het nog niet, laat het niveau dan open.">
       {talen.map((t, n) => (
         <div className="i2-taal" key={t.taal}>
-          <div className="i2-taalkop"><b>{t.taal}</b><button className="i2-weg" onClick={() => zet({ talen: talen.filter((_, x) => x !== n) })} aria-label={`${t.taal} weghalen`}>×</button></div>
-          <Keuze naam={`Niveau ${t.taal}`} opties={TAALNIVEAUS} waarde={t.niveau} zet={(w) => wijzig(n, { niveau: w })} />
+          <div className="i2-taalkop"><b>{vertaal(taal, t.taal)}</b><button className="i2-weg" onClick={() => zet({ talen: talen.filter((_, x) => x !== n) })} aria-label={`${t.taal} weghalen`}>×</button></div>
+          <Keuze naam={`Niveau ${t.taal}`} opties={vertaalOpties(taal, TAALNIVEAUS)} waarde={t.niveau} zet={(w) => wijzig(n, { niveau: w })} />
           <div className="i2-bronkeuze" role="radiogroup" aria-label={`Bron niveau ${t.taal}`}>
             <button role="radio" aria-checked={t.bron === "zelf"} className={t.bron === "zelf" ? "aan" : ""} onClick={() => wijzig(n, { bron: "zelf" })}>Zegt de kandidaat zelf</button>
             <button role="radio" aria-checked={t.bron === "gesprek"} className={t.bron === "gesprek" ? "aan" : ""} onClick={() => wijzig(n, { bron: "gesprek" })}>Gehoord in dit gesprek</button>
@@ -667,7 +689,7 @@ function Talen({ i, zet, vb, ...rest }: Deel) {
         </div>
       ))}
       <p className="i2-lbl" style={{ marginTop: 14 }}>TAAL TOEVOEGEN</p>
-      <div className="i2-chips klein">{nogNiet.map((t) => <button key={t} onClick={() => voegToe(t)}>+ {t}</button>)}</div>
+      <div className="i2-chips klein">{nogNiet.map((t) => <button key={t} onClick={() => voegToe(t)}>+ {vertaal(taal, t)}</button>)}</div>
       <div className="i2-rij"><input className="iv-invoer" style={{ marginTop: 0 }} value={ander} onChange={(e) => setAnder(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { voegToe(ander); setAnder(""); } }} placeholder="Andere taal" aria-label="Andere taal" /><button className="iv-knopje" onClick={() => { voegToe(ander); setAnder(""); }}>Toevoegen</button></div>
     </Vraag>
   </>;
@@ -675,7 +697,7 @@ function Talen({ i, zet, vb, ...rest }: Deel) {
 
 // ─── 3 Ervaring ─────────────────────────────────────────────────────────────
 
-function Ervaring({ i, zet, data, f, vb }: Deel) {
+function Ervaring({ i, zet, data, f, vb, taal }: Deel) {
   const taken = [...takenVoor(f), ...(i.taken_eigen || [])];
   const extra = extraTakenVoor(f).filter((t) => !taken.includes(t));
   const [eigen, setEigen] = useState("");
@@ -696,32 +718,32 @@ function Ervaring({ i, zet, data, f, vb }: Deel) {
     )}
     {vb.tegenstrijdig.length > 0 && <div className="i2-let"><b>Vraag hier even op door</b>{vb.tegenstrijdig.map((t) => <p key={t}>{t}</p>)}</div>}
 
-    <Vraag nr={1} tekst={ervaringsvraag(vb.werkgever)} hint="Laat vertellen. Korte periodes of een gat zeggen op zichzelf niets; vraag ernaar als je het wilt begrijpen.">
+    <Vraag nr={1} tekst={ervaringsvraag(vb.werkgever, taal)} hint="Laat vertellen. Korte periodes of een gat zeggen op zichzelf niets; vraag ernaar als je het wilt begrijpen.">
       <Tekst label="Antwoord kandidaat" waarde={i.ervaring_dienst} zet={(t) => zet({ ervaring_dienst: t })} rijen={3} />
     </Vraag>
 
-    <Vraag nr={2} tekst="Welke taken pakte je zelf op en waarbij werkte je samen met iemand?" hint="Leg per taak vast wat de kandidaat vertelt. Niemand hoeft iets voor te doen. Niet besproken blijft open.">
+    <Vraag nr={2} tekst={vertaal(taal, "Welke taken pakte je zelf op en waarbij werkte je samen met iemand?")} hint="Leg per taak vast wat de kandidaat vertelt. Niemand hoeft iets voor te doen. Niet besproken blijft open.">
       {zonder ? <p className="i2-klein">Geen ervaring in deze functie: de taken hoeven niet ingevuld.</p> : taken.map((t) => {
         const a = i.taken?.[t];
         return (
           <div className="i2-taak" key={t}>
-            <div className="i2-taakkop"><b>{t}</b><small>volgens de kandidaat</small>
+            <div className="i2-taakkop"><b>{vertaal(taal, t)}</b><small>volgens de kandidaat</small>
               {(i.taken_eigen || []).includes(t) && <button className="i2-weg" onClick={() => { const rest = { ...(i.taken || {}) }; delete rest[t]; zet({ taken_eigen: (i.taken_eigen || []).filter((x) => x !== t), taken: rest }); }} aria-label={`${t} weghalen`}>×</button>}
             </div>
-            <Keuze naam={t} opties={TAAKNIVEAUS} waarde={a?.niveau} zet={(w) => zetTaak(t, { niveau: w })} />
+            <Keuze naam={t} opties={vertaalOpties(taal, TAAKNIVEAUS)} waarde={a?.niveau} zet={(w) => zetTaak(t, { niveau: w })} />
             {a?.niveau && a.niveau !== "geen" && <input className="iv-invoer" value={a.voorbeeld || ""} onChange={(e) => zetTaak(t, { voorbeeld: e.target.value })} placeholder="Kort voorbeeld, bijvoorbeeld: twaalf kamers per dienst" aria-label={`Voorbeeld bij ${t}`} />}
           </div>
         );
       })}
       {!zonder && <>
         <p className="i2-lbl" style={{ marginTop: 14 }}>ALLEEN ALS DE KANDIDAAT HET NOEMT</p>
-        <div className="i2-chips klein">{extra.map((t) => <button key={t} onClick={() => voegToe(t)}>+ {t}</button>)}</div>
+        <div className="i2-chips klein">{extra.map((t) => <button key={t} onClick={() => voegToe(t)}>+ {vertaal(taal, t)}</button>)}</div>
         <div className="i2-rij"><input className="iv-invoer" style={{ marginTop: 0 }} value={eigen} onChange={(e) => setEigen(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { voegToe(eigen); setEigen(""); } }} placeholder="Andere taak" aria-label="Andere taak" /><button className="iv-knopje" onClick={() => { voegToe(eigen); setEigen(""); }}>Toevoegen</button></div>
       </>}
     </Vraag>
 
     {!zonder && fv.map((v, n) => (
-      <Vraag key={v} nr={3 + n} tekst={v} optie hint="Sla over als het antwoord al duidelijk is.">
+      <Vraag key={v} nr={3 + n} tekst={vertaal(taal, v)} optie hint="Sla over als het antwoord al duidelijk is.">
         <Tekst label="Antwoord kandidaat" waarde={n === 0 ? i.ervaring_extra : i.ervaring_extra2} zet={(t) => zet(n === 0 ? { ervaring_extra: t } : { ervaring_extra2: t })} />
       </Vraag>
     ))}
@@ -736,27 +758,29 @@ function Ervaring({ i, zet, data, f, vb }: Deel) {
 
 // ─── 4 Motivatie ────────────────────────────────────────────────────────────
 
-function Motivatie({ i, zet }: Deel) {
+function Motivatie({ i, zet, taal }: Deel) {
+  // In het Engels staan ook de vragen die in een aanwijzing staan in het Engels, tussen aanhalingstekens.
+  const zeg = (nl: string) => (taal === "en" ? `"${vertaal(taal, nl)}"` : nl.charAt(0).toLowerCase() + nl.slice(1));
   const [toelichting, setToelichting] = useState(!!i.prioriteiten_toelichting);
   return <>
-    <Vraag nr={1} tekst="Wat hoop je vooral uit EXTRA te halen?" hint={`Laat eerst vertellen. Kies daarna hoogstens ${MAX_KEUZES}. Noemt iemand veel, vraag dan: wat zijn voor jou de twee belangrijkste?`}>
-      <Chips opties={PRIORITEITEN} waarde={i.prioriteiten || []} zet={(w) => zet({ prioriteiten: w })} max={MAX_KEUZES} anders andersWaarde={i.prioriteiten_anders} zetAnders={(t) => zet({ prioriteiten_anders: t })} />
+    <Vraag nr={1} tekst={vertaal(taal, "Wat hoop je vooral uit EXTRA te halen?")} hint={`Laat eerst vertellen. Kies daarna hoogstens ${MAX_KEUZES}. Noemt iemand veel, vraag dan: ${zeg("Wat zijn voor jou de twee belangrijkste?")}`}>
+      <Chips taal={taal} opties={PRIORITEITEN} waarde={i.prioriteiten || []} zet={(w) => zet({ prioriteiten: w })} max={MAX_KEUZES} anders andersWaarde={i.prioriteiten_anders} zetAnders={(t) => zet({ prioriteiten_anders: t })} />
       {toelichting ? <Tekst label="Toelichting" waarde={i.prioriteiten_toelichting} zet={(t) => zet({ prioriteiten_toelichting: t })} /> : <button className="i2-plus" onClick={() => setToelichting(true)}>+ Toelichting</button>}
     </Vraag>
-    <Vraag nr={2} tekst="Waar let je vooral op als je een dienst kiest?" hint={`Kies hoogstens ${MAX_KEUZES}.`}>
-      <Chips opties={KEUZEFACTOREN} waarde={i.keuzefactoren || []} zet={(w) => zet({ keuzefactoren: w })} max={MAX_KEUZES} anders andersWaarde={i.keuzefactoren_anders} zetAnders={(t) => zet({ keuzefactoren_anders: t })} />
+    <Vraag nr={2} tekst={vertaal(taal, "Waar let je vooral op als je een dienst kiest?")} hint={`Kies hoogstens ${MAX_KEUZES}.`}>
+      <Chips taal={taal} opties={KEUZEFACTOREN} waarde={i.keuzefactoren || []} zet={(w) => zet({ keuzefactoren: w })} max={MAX_KEUZES} anders andersWaarde={i.keuzefactoren_anders} zetAnders={(t) => zet({ keuzefactoren_anders: t })} />
     </Vraag>
-    <Vraag nr={3} tekst="Waar heb je met plezier gewerkt? Wat maakte het daar fijn?" hint="Nog geen werkervaring? Vraag dan: wat zou een werkplek voor jou fijn maken?">
+    <Vraag nr={3} tekst={vertaal(taal, "Waar heb je met plezier gewerkt? Wat maakte het daar fijn?")} hint={`Nog geen werkervaring? Vraag dan: ${zeg("Wat zou een werkplek voor jou fijn maken?")}`}>
       <Tekst label="Antwoord kandidaat" waarde={i.fijne_plek} zet={(t) => zet({ fijne_plek: t })} rijen={3} />
       <p className="i2-lbl" style={{ marginTop: 14 }}>WAT HOOR JE TERUG? HOOGSTENS {MAX_KEUZES}</p>
-      <Chips opties={BINDING} waarde={i.binding || []} zet={(w) => zet({ binding: w })} max={MAX_KEUZES} anders andersWaarde={i.binding_anders} zetAnders={(t) => zet({ binding_anders: t })} />
+      <Chips taal={taal} opties={BINDING} waarde={i.binding || []} zet={(w) => zet({ binding: w })} max={MAX_KEUZES} anders andersWaarde={i.binding_anders} zetAnders={(t) => zet({ binding_anders: t })} />
     </Vraag>
-    <Vraag nr={4} tekst="Wat zou voor jou een reden zijn om ergens niet terug te komen?" optie>
+    <Vraag nr={4} tekst={vertaal(taal, "Wat zou voor jou een reden zijn om ergens niet terug te komen?")} optie>
       <Tekst label="Antwoord kandidaat" waarde={i.niet_terug} zet={(t) => zet({ niet_terug: t })} />
       {i.niet_terug?.trim() && (
         <div className="i2-grens">
           <Keuze naam="Voorkeur of harde grens" opties={[{ code: "voorkeur", label: "Voorkeur" }, { code: "harde_grens", label: "Harde grens" }] as const} waarde={i.niet_terug_soort} zet={(w) => zet({ niet_terug_soort: w })} />
-          <p className="i2-klein">Leg een harde grens alleen vast als de kandidaat dit zelf zo zegt. Vraag het na: is dit iets wat je liever niet hebt, of werk je daar echt niet?</p>
+          <p className="i2-klein">Leg een harde grens alleen vast als de kandidaat dit zelf zo zegt. Vraag het na: {zeg("Is dit iets wat je liever niet hebt, of werk je daar echt niet?")}</p>
         </div>
       )}
     </Vraag>
@@ -765,7 +789,7 @@ function Motivatie({ i, zet }: Deel) {
 
 // ─── 5 Werkvoorkeuren en contact ────────────────────────────────────────────
 
-function Werkvoorkeuren({ i, zet, voornaam }: Deel) {
+function Werkvoorkeuren({ i, zet, voornaam, taal }: Deel) {
   const wp = i.werkprofiel || {};
   const kleuren = wp.kleuren || [];
   const voorkeuren = werkvoorkeuren(i);
@@ -773,19 +797,19 @@ function Werkvoorkeuren({ i, zet, voornaam }: Deel) {
   // De zekerheid wordt niet meer gevraagd. Stond er uit een eerder moment "onvoldoende informatie", dan vervalt dat zodra de interviewer nu wel een kleur kiest.
   const wissel = (l: DiscLetter) => zetWp({ kleuren: kleuren.includes(l) ? kleuren.filter((x) => x !== l) : kleuren.length < 2 ? [...kleuren, l] : kleuren, ...(wp.status === "onvoldoende" ? { status: undefined } : {}) });
   return <>
-    <Vraag nr={1} tekst="Wat helpt jou om op een nieuwe plek lekker te starten?" hint="Tik aan wat je hoort. Wie duidelijke uitleg fijn vindt, is daarmee niet minder zelfstandig.">
-      <Chips opties={[...START_HULP, ...(i.start_hulp || []).filter((x) => !START_HULP.includes(x))]} waarde={i.start_hulp || []} zet={(w) => zet({ start_hulp: w })} />
+    <Vraag nr={1} tekst={vertaal(taal, "Wat helpt jou om op een nieuwe plek lekker te starten?")} hint="Tik aan wat je hoort. Wie duidelijke uitleg fijn vindt, is daarmee niet minder zelfstandig.">
+      <Chips taal={taal} opties={[...START_HULP, ...(i.start_hulp || []).filter((x) => !START_HULP.includes(x))]} waarde={i.start_hulp || []} zet={(w) => zet({ start_hulp: w })} />
       <Tekst label="Toelichting" waarde={i.start_toelichting} zet={(t) => zet({ start_toelichting: t })} plek="In de woorden van de kandidaat" />
     </Vraag>
-    <Vraag nr={2} tekst="Werk je liever op vertrouwde plekken, of vind je afwisseling juist leuk?">
-      <Keuze naam="Vaste of wisselende locaties" opties={LOCATIES} waarde={i.locaties} zet={(w) => zet({ locaties: w })} />
+    <Vraag nr={2} tekst={vertaal(taal, "Werk je liever op vertrouwde plekken, of vind je afwisseling juist leuk?")}>
+      <Keuze naam="Vaste of wisselende locaties" opties={vertaalOpties(taal, LOCATIES)} waarde={i.locaties} zet={(w) => zet({ locaties: w })} />
       <p className="i2-lbl" style={{ marginTop: 14 }}>ALS HET TER SPRAKE KOMT: SAMENWERKEN</p>
-      <Keuze naam="Samenwerken" opties={SAMENWERKEN} waarde={i.samenwerken} zet={(w) => zet({ samenwerken: w })} />
+      <Keuze naam="Samenwerken" opties={vertaalOpties(taal, SAMENWERKEN)} waarde={i.samenwerken} zet={(w) => zet({ samenwerken: w })} />
     </Vraag>
-    <Vraag nr={3} tekst="Vind je het fijn als we af en toe even inchecken, of zoek je ons liever zelf op?">
-      <Keuze naam="Contact" opties={CONTACT} waarde={i.contact} zet={(w) => zet({ contact: w })} />
-      <p className="i2-lbl" style={{ marginTop: 14 }}>HOE BEREIKEN WE JE HET LIEFST?</p>
-      <Keuze naam="Voorkeurskanaal" opties={KANALEN} waarde={i.kanaal} zet={(w) => zet({ kanaal: w })} />
+    <Vraag nr={3} tekst={vertaal(taal, "Vind je het fijn als we af en toe even inchecken, of zoek je ons liever zelf op?")}>
+      <Keuze naam="Contact" opties={vertaalOpties(taal, CONTACT)} waarde={i.contact} zet={(w) => zet({ contact: w })} />
+      <p className="i2-lbl" style={{ marginTop: 14 }}>{vertaal(taal, "Hoe bereiken we je het liefst?").toUpperCase()}</p>
+      <Keuze naam="Voorkeurskanaal" opties={vertaalOpties(taal, KANALEN)} waarde={i.kanaal} zet={(w) => zet({ kanaal: w })} />
     </Vraag>
 
     <section className="i2-profiel">
@@ -805,7 +829,7 @@ function Werkvoorkeuren({ i, zet, voornaam }: Deel) {
 
 // ─── 6 Praktische zaken ─────────────────────────────────────────────────────
 
-function Praktisch({ i, zet, data, f, vb, afnemer, ...rest }: Deel & { afnemer: string }) {
+function Praktisch({ i, zet, data, f, vb, afnemer, taal, ...rest }: Deel & { afnemer: string }) {
   const k = data.kandidaat;
   const gebied = vb.bekend.find((b) => b.label === "Werkgebied");
   const kleding = kledingTekst(f);
@@ -817,33 +841,34 @@ function Praktisch({ i, zet, data, f, vb, afnemer, ...rest }: Deel & { afnemer: 
   const eigenaars = ["Kandidaat", afnemer || "Interviewer", "Planner"];
   let nr = 0;
   return <>
-    {gebied && <Bekend label="Werkgebied en vervoer" waarde={gebied.waarde} bron={gebied.bron} veld={i.bronnen?.vervoer ? "vervoer" : undefined} p={{ i, zet, data, f, vb, ...rest }} />}
-    <Vraag nr={++nr} tekst="Hoe ga je meestal naar je werk?">
-      <Chips opties={VERVOER} waarde={i.vervoer || []} zet={(w) => zet({ vervoer: w })} />
+    {gebied && <Bekend label="Werkgebied en vervoer" waarde={gebied.waarde} bron={gebied.bron} veld={i.bronnen?.vervoer ? "vervoer" : undefined} p={{ i, zet, data, f, vb, taal, ...rest }} />}
+    <Vraag nr={++nr} tekst={vertaal(taal, "Hoe ga je meestal naar je werk?")}>
+      <Chips taal={taal} opties={VERVOER} waarde={i.vervoer || []} zet={(w) => zet({ vervoer: w })} />
     </Vraag>
-    <Vraag nr={++nr} tekst="Hoelang wil je ongeveer onderweg zijn naar je werk?" hint="Noteer wat de kandidaat noemt: een tijd, een afstand of allebei. Reken het een niet om naar het ander.">
+    <Vraag nr={++nr} tekst={vertaal(taal, "Hoelang wil je ongeveer onderweg zijn naar je werk?")} hint="Noteer wat de kandidaat noemt: een tijd, een afstand of allebei. Reken het een niet om naar het ander.">
       <div className="i2-rij wijd">
         <Getal label="Reistijd, enkele reis" waarde={i.reistijd_min} zet={(n) => zet({ reistijd_min: n })} eenheid="minuten" max={240} />
         <Getal label="Afstand" waarde={i.reisafstand_km} zet={(n) => zet({ reisafstand_km: n })} eenheid="km" max={300} />
       </div>
     </Vraag>
-    <Vraag nr={++nr} tekst="En lukt het dan ook om weer thuis te komen als het laat wordt?">
-      <Keuze naam="Terugreis na een late dienst" opties={LAAT_THUIS} waarde={i.laat_thuis} zet={(w) => zet({ laat_thuis: w })} />
+    <Vraag nr={++nr} tekst={vertaal(taal, "En lukt het dan ook om weer thuis te komen als het laat wordt?")}>
+      <Keuze naam="Terugreis na een late dienst" opties={vertaalOpties(taal, LAAT_THUIS)} waarde={i.laat_thuis} zet={(w) => zet({ laat_thuis: w })} />
     </Vraag>
     {rij ? (
-      <Vraag nr={++nr} tekst="Rijbewijs en eigen vervoer" optie hint="Alleen als het voor het werk of de reis nodig is. Een rijbewijs is nog geen auto: leg ze apart vast.">
+      <Vraag nr={++nr} tekst={vertaal(taal, "Rijbewijs en eigen vervoer")} optie hint="Alleen als het voor het werk of de reis nodig is. Een rijbewijs is nog geen auto: leg ze apart vast.">
         <div className="i2-rij wijd">
-          <div><p className="i2-lbl">RIJBEWIJS B</p><Keuze naam="Rijbewijs" opties={[{ code: "ja", label: "Ja" }, { code: "nee", label: "Nee" }] as const} waarde={i.rijbewijs} zet={(w) => zet({ rijbewijs: w })} /></div>
-          <div><p className="i2-lbl">EIGEN AUTO OF SCOOTER BESCHIKBAAR</p><Keuze naam="Voertuig" opties={[{ code: "ja", label: "Ja" }, { code: "nee", label: "Nee" }] as const} waarde={i.voertuig} zet={(w) => zet({ voertuig: w })} /></div>
+          <div><p className="i2-lbl">{vertaal(taal, "Rijbewijs B").toUpperCase()}</p><Keuze naam="Rijbewijs" opties={vertaalOpties(taal, JA_NEE)} waarde={i.rijbewijs} zet={(w) => zet({ rijbewijs: w })} /></div>
+          <div><p className="i2-lbl">{vertaal(taal, "Eigen auto of scooter beschikbaar").toUpperCase()}</p><Keuze naam="Voertuig" opties={vertaalOpties(taal, JA_NEE)} waarde={i.voertuig} zet={(w) => zet({ voertuig: w })} /></div>
         </div>
       </Vraag>
     ) : <button className="i2-plus los" onClick={() => setRij(true)}>+ Rijbewijs en eigen vervoer vastleggen</button>}
     {kleding && (
-      <Vraag nr={++nr} tekst="Heb je de werkkleding al?" hint={`Voor deze functie: ${kleding.charAt(0).toLowerCase() + kleding.slice(1)}.`}>
-        <Keuze naam="Werkkleding" opties={KLEDING} waarde={i.kleding} zet={(w) => zet({ kleding: w })} />
+      <Vraag nr={++nr} tekst={vertaal(taal, "Heb je de werkkleding al?")} hint={`Voor deze functie: ${kleding.charAt(0).toLowerCase() + kleding.slice(1)}.`}>
+        {taal === "en" && <JeZegt><p>{vul(taal, "Voor deze functie: {kleding}.", { kleding: kleinEn(vertaal(taal, kleding)) })}</p></JeZegt>}
+        <Keuze naam="Werkkleding" opties={vertaalOpties(taal, KLEDING)} waarde={i.kleding} zet={(w) => zet({ kleding: w })} />
       </Vraag>
     )}
-    <Vraag nr={++nr} tekst="Heb je certificaten die voor het werk tellen?" optie hint="Kies uit de lijst, of kies Anders en typ de naam. Met de datum tot wanneer het geldig is.">
+    <Vraag nr={++nr} tekst={vertaal(taal, "Heb je certificaten die voor het werk tellen?")} optie hint="Kies uit de lijst, of kies Anders en typ de naam. Met de datum tot wanneer het geldig is.">
       {cert.map((c, n) => {
         const zetC = (patch: Partial<typeof c>) => zet({ certificaten: cert.map((x, y) => (y === n ? { ...x, ...patch } : x)) });
         const keuze = CERTIFICATEN.includes(c.naam) && !c.anders ? c.naam : c.anders || c.naam ? "anders" : "";
@@ -852,8 +877,8 @@ function Praktisch({ i, zet, data, f, vb, afnemer, ...rest }: Deel & { afnemer: 
             <select className="iv-invoer" style={{ marginTop: 0 }} value={keuze} aria-label="Certificaat"
               onChange={(e) => (e.target.value === "anders" ? zetC({ naam: CERTIFICATEN.includes(c.naam) ? "" : c.naam, anders: true }) : zetC({ naam: e.target.value, anders: undefined }))}>
               <option value="">Kies een certificaat</option>
-              {CERTIFICATEN.map((o) => <option key={o} value={o}>{o}</option>)}
-              <option value="anders">Anders</option>
+              {CERTIFICATEN.map((o) => <option key={o} value={o}>{vertaal(taal, o)}</option>)}
+              <option value="anders">{vertaal(taal, "Anders")}</option>
             </select>
             {keuze === "anders" && <input className="iv-invoer" style={{ marginTop: 0 }} value={c.naam} onChange={(e) => zetC({ naam: e.target.value })} placeholder="Naam van het certificaat" aria-label="Naam van het certificaat" />}
             <input className="iv-invoer" style={{ marginTop: 0, maxWidth: 190 }} type="date" value={c.geldig_tot || ""} onChange={(e) => zetC({ geldig_tot: e.target.value })} aria-label="Geldig tot" />
@@ -891,7 +916,7 @@ function Praktisch({ i, zet, data, f, vb, afnemer, ...rest }: Deel & { afnemer: 
 
 // ─── 7 Beschikbaarheid ──────────────────────────────────────────────────────
 
-function Beschikbaarheid({ i, zet, vb }: Deel) {
+function Beschikbaarheid({ i, zet, vb, taal }: Deel) {
   const inzet = vb.bekend.find((b) => b.label === "Gewenste inzet");
   const start = vb.bekend.find((b) => b.label === "Kan beginnen");
   const raster = i.raster || {};
@@ -904,22 +929,22 @@ function Beschikbaarheid({ i, zet, vb }: Deel) {
   return <>
     {inzet && <Bekend label="Gewenste inzet" waarde={inzet.waarde} bron={inzet.bron} />}
     {start && <Bekend label="Kan beginnen" waarde={start.waarde} bron={start.bron} />}
-    <Vraag nr={1} tekst="Hoeveel uur per week zou je het liefst werken?" hint="Dit is wat iemand wil, niet wat we toezeggen. Minimum en maximum alleen als de kandidaat ze noemt.">
+    <Vraag nr={1} tekst={vertaal(taal, "Hoeveel uur per week zou je het liefst werken?")} hint="Dit is wat iemand wil, niet wat we toezeggen. Minimum en maximum alleen als de kandidaat ze noemt.">
       <div className="i2-rij wijd">
         <Getal label="Liefst" waarde={i.uren} zet={(n) => zet({ uren: n })} eenheid="uur per week" max={60} />
         <Getal label="Minimaal nodig" waarde={i.uren_min} zet={(n) => zet({ uren_min: n })} eenheid="uur" max={60} />
         <Getal label="Maximaal" waarde={i.uren_max} zet={(n) => zet({ uren_max: n })} eenheid="uur" max={60} />
       </div>
     </Vraag>
-    <Vraag nr={2} tekst="Welke dagen en tijden passen meestal goed?" hint="Kies eerst wat je wilt aangeven en tik dan de dagdelen aan. Wat je niet aantikt, blijft onbekend.">
+    <Vraag nr={2} tekst={vertaal(taal, "Welke dagen en tijden passen meestal goed?")} hint="Kies eerst wat je wilt aangeven en tik dan de dagdelen aan. Wat je niet aantikt, blijft onbekend.">
       <div className="i2-modus" role="radiogroup" aria-label="Wat geef je aan">
         <button role="radio" aria-checked={modus === "ja"} className={modus === "ja" ? "aan ja" : "ja"} onClick={() => setModus("ja")}><i aria-hidden>✓</i>Beschikbaar</button>
         <button role="radio" aria-checked={modus === "nee"} className={modus === "nee" ? "aan nee" : "nee"} onClick={() => setModus("nee")}><i aria-hidden>✕</i>Niet beschikbaar</button>
         <button role="radio" aria-checked={modus === "leeg"} className={modus === "leeg" ? "aan leeg" : "leeg"} onClick={() => setModus("leeg")}><i aria-hidden>?</i>Onbekend</button>
       </div>
       <div className="i2-raster">
-        <span />{DAGDELEN.map((d) => <span key={d.code} className="i2-rkop">{d.label}<small>{d.tijd}</small></span>)}<span />
-        {DAGEN_KORT.map((dag, n) => <FragmentRij key={dag} dag={dag} lang={DAGEN[n]} raster={raster} zetCel={zetCel} zetDag={zetDag} modus={modus} />)}
+        <span />{DAGDELEN.map((d) => <span key={d.code} className="i2-rkop">{vertaal(taal, d.label)}<small>{vertaal(taal, d.tijd)}</small></span>)}<span />
+        {DAGEN_KORT.map((dag, n) => <FragmentRij key={dag} dag={dag} lang={vertaal(taal, DAGEN[n])} raster={raster} zetCel={zetCel} zetDag={zetDag} modus={modus} />)}
       </div>
       <p className="i2-klein" style={{ marginTop: 10 }}>{t.ja} beschikbaar · {t.nee} niet beschikbaar · {t.onbekend} onbekend</p>
       {dagenMetJa.length > 0 && <>
@@ -935,14 +960,14 @@ function Beschikbaarheid({ i, zet, vb }: Deel) {
         </div>
       </>}
     </Vraag>
-    <Vraag nr={3} tekst="Is dat meestal een vast patroon, of wisselt het per week?">
-      <Keuze naam="Patroon" opties={PATROON} waarde={i.patroon} zet={(w) => zet({ patroon: w })} />
+    <Vraag nr={3} tekst={vertaal(taal, "Is dat meestal een vast patroon, of wisselt het per week?")}>
+      <Keuze naam="Patroon" opties={vertaalOpties(taal, PATROON)} waarde={i.patroon} zet={(w) => zet({ patroon: w })} />
       {i.patroon === "wisselend" && <p className="i2-klein">Het weekpatroon hierboven is dan een indicatie. De echte data geeft de medewerker door in de app.</p>}
     </Vraag>
-    <Vraag nr={4} tekst="Mogen we je bellen als er op het laatste moment iemand uitvalt?" optie>
-      <Keuze naam="Lastminute" opties={LASTMINUTE} waarde={i.lastminute} zet={(w) => zet({ lastminute: w })} />
+    <Vraag nr={4} tekst={vertaal(taal, "Mogen we je bellen als er op het laatste moment iemand uitvalt?")} optie>
+      <Keuze naam="Lastminute" opties={vertaalOpties(taal, LASTMINUTE)} waarde={i.lastminute} zet={(w) => zet({ lastminute: w })} />
     </Vraag>
-    <Vraag nr={5} tekst="Vanaf wanneer kun je beginnen?" optie>
+    <Vraag nr={5} tekst={vertaal(taal, "Vanaf wanneer kun je beginnen?")} optie>
       <input className="iv-invoer" style={{ maxWidth: 220 }} type="date" value={i.startdatum || ""} onChange={(e) => zet({ startdatum: e.target.value })} aria-label="Startdatum" />
     </Vraag>
     {i.beschikbaarheid_bevestigd_op && <p className="i2-klein">Voor het laatst besproken op {datumInWoorden(i.beschikbaarheid_bevestigd_op)}.</p>}
@@ -962,8 +987,8 @@ function FragmentRij({ dag, lang, raster, zetCel, zetDag, modus }: { dag: string
 
 // ─── 8 Afronden ─────────────────────────────────────────────────────────────
 
-function Afronden({ i, zet, voornaam }: Deel) {
-  const regels = samenvattingRegels(i, voornaam);
+function Afronden({ i, zet, voornaam, taal }: Deel) {
+  const regels = samenvattingRegels(i, voornaam, taal);
   const r = i.referentie || {};
   const zetRef = (patch: Partial<NonNullable<IntakeV2["referentie"]>>) => zet({ referentie: { ...r, ...patch } });
   const uitleg = i.app_uitleg || [];
@@ -971,7 +996,7 @@ function Afronden({ i, zet, voornaam }: Deel) {
   return <>
     <Vraag nr={1} tekst="Vat samen en vraag of het klopt" hint="De samenvatting komt uit wat je hebt vastgelegd. Klopt iets niet, pas het aan in het hoofdstuk of schrijf het hieronder.">
       {regels.length > 0
-        ? <JeZegt>{regels.map((t) => <p key={t}>{t}</p>)}<p>Klopt dat?</p></JeZegt>
+        ? <JeZegt>{regels.map((t) => <p key={t}>{t}</p>)}<p>{vertaal(taal, "Klopt dat?")}</p></JeZegt>
         : <p className="i2-klein">Er is nog te weinig vastgelegd bij Motivatie, Werkvoorkeuren en Beschikbaarheid om samen te vatten.</p>}
       <Keuze naam="Samenvatting" opties={[{ code: "klopt", label: "Klopt" }, { code: "aangepast", label: "Aangepast" }, { code: "niet_bevestigd", label: "Nog niet bevestigd" }] as const} waarde={i.samenvatting} zet={(w) => zet({ samenvatting: w || undefined })} />
       {i.samenvatting === "aangepast" && <Tekst label="Wat zei de kandidaat erover?" waarde={i.samenvatting_correctie} zet={(t) => zet({ samenvatting_correctie: t })} />}
@@ -979,11 +1004,11 @@ function Afronden({ i, zet, voornaam }: Deel) {
     <Vraag nr={2} tekst="Leg de app uit" hint="Vink af wat je hebt laten zien.">
       <div className="i2-vinkjes">{APP_UITLEG.map((a) => <label key={a}><input type="checkbox" checked={uitleg.includes(a)} onChange={(e) => zet({ app_uitleg: e.target.checked ? [...uitleg, a] : uitleg.filter((x) => x !== a) })} /> {a}</label>)}</div>
     </Vraag>
-    <Vraag nr={3} tekst="Wie kan iets vertellen over hoe jij werkt, en mogen we die persoon benaderen?">
+    <Vraag nr={3} tekst={vertaal(taal, "Wie kan iets vertellen over hoe jij werkt, en mogen we die persoon benaderen?")}>
       <div className="i2-chips" role="radiogroup" aria-label="Referentie">
-        <button role="radio" aria-checked={soort === "nu" && !!i.referentie} className={soort === "nu" && i.referentie ? "aan rond" : "rond"} onClick={() => zetRef({ geen: false, later: false })}><i aria-hidden />Referentie opgeven</button>
-        <button role="radio" aria-checked={soort === "later"} className={soort === "later" ? "aan rond" : "rond"} onClick={() => zet({ referentie: { later: true } })}><i aria-hidden />Levert later aan</button>
-        <button role="radio" aria-checked={soort === "geen"} className={soort === "geen" ? "aan rond" : "rond"} onClick={() => zet({ referentie: { geen: true } })}><i aria-hidden />Geen geschikte referentie</button>
+        <button role="radio" aria-checked={soort === "nu" && !!i.referentie} className={soort === "nu" && i.referentie ? "aan rond" : "rond"} onClick={() => zetRef({ geen: false, later: false })}><i aria-hidden />{vertaal(taal, "Referentie opgeven")}</button>
+        <button role="radio" aria-checked={soort === "later"} className={soort === "later" ? "aan rond" : "rond"} onClick={() => zet({ referentie: { later: true } })}><i aria-hidden />{vertaal(taal, "Levert later aan")}</button>
+        <button role="radio" aria-checked={soort === "geen"} className={soort === "geen" ? "aan rond" : "rond"} onClick={() => zet({ referentie: { geen: true } })}><i aria-hidden />{vertaal(taal, "Geen geschikte referentie")}</button>
       </div>
       {soort === "nu" && i.referentie && <>
         <div className="i2-rij wijd">
@@ -991,14 +1016,14 @@ function Afronden({ i, zet, voornaam }: Deel) {
           <label className="i2-tekst"><span>Werkrelatie</span><input className="iv-invoer" style={{ marginTop: 0 }} value={r.relatie || ""} onChange={(e) => zetRef({ relatie: e.target.value })} placeholder="Bijvoorbeeld: leidinggevende bij het hotel" /></label>
           <label className="i2-tekst"><span>Telefoon of e-mail</span><input className="iv-invoer" style={{ marginTop: 0 }} value={r.telefoon || ""} onChange={(e) => zetRef({ telefoon: e.target.value })} /></label>
         </div>
-        <p className="i2-lbl" style={{ marginTop: 12 }}>MOGEN WE DEZE PERSOON BENADEREN?</p>
-        <Keuze naam="Toestemming referentie" opties={[{ code: "ja", label: "Ja, dat mag" }, { code: "nee", label: "Nee, nog niet" }] as const} waarde={r.toestemming === true ? "ja" : r.toestemming === false ? "nee" : null} zet={(w) => zetRef({ toestemming: w === "ja" ? true : w === "nee" ? false : null })} />
+        <p className="i2-lbl" style={{ marginTop: 12 }}>{vertaal(taal, "Mogen we deze persoon benaderen?").toUpperCase()}</p>
+        <Keuze naam="Toestemming referentie" opties={vertaalOpties(taal, TOESTEMMING)} waarde={r.toestemming === true ? "ja" : r.toestemming === false ? "nee" : null} zet={(w) => zetRef({ toestemming: w === "ja" ? true : w === "nee" ? false : null })} />
         {r.toestemming !== true && <p className="i2-klein">Zonder toestemming gaat het nummer niet mee naar de referentiecheck.</p>}
       </>}
       {soort === "later" && <p className="i2-klein">De referentie blijft open staan bij de controles tot de kandidaat hem aanlevert.</p>}
       {soort === "geen" && <p className="i2-klein">Dit gaat met de reden mee naar de referentiecheck. Een collega kan daar alsnog een referentie invullen.</p>}
     </Vraag>
-    <Vraag nr={4} tekst="Wat wil je verder nog weten over werken via EXTRA?">
+    <Vraag nr={4} tekst={vertaal(taal, "Wat wil je verder nog weten over werken via EXTRA?")}>
       <Tekst label="Vraag van de kandidaat" waarde={i.vragen} zet={(t) => zet({ vragen: t })} />
     </Vraag>
     <div className="i2-slot">
@@ -1016,6 +1041,12 @@ const CSS2 = `
 .iv2 .i2-balk{height:60px;background:#F8F7F4;border-bottom:1px solid #E4E0D8;display:flex;align-items:center;gap:16px;padding-right:20px;flex:none}
 .iv2 .i2-logo{background:#37352C;height:100%;width:150px;display:flex;align-items:center;justify-content:center;flex:none}.iv2 .i2-logo img{height:22px}
 .iv2 .i2-wie{display:flex;align-items:center;gap:10px;font-size:19px;min-width:0}.iv2 .i2-wie span{font-weight:700}.iv2 .i2-wie b{font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.iv2 .i2-wie i{font-style:normal;color:#8A8478}
+.iv2 .i2-gesprekstaal{display:flex;align-items:center;flex:none}
+.iv2 .i2-gesprekstaal button{height:34px;min-width:46px;padding:0 12px;border:1.5px solid #CFC9BD;background:#fff;color:#37352C;font:inherit;font-weight:800;font-size:14px;cursor:pointer}
+.iv2 .i2-gesprekstaal button:first-child{border-radius:10px 0 0 10px}.iv2 .i2-gesprekstaal button:nth-child(2){border-radius:0 10px 10px 0;border-left:0}
+.iv2 .i2-gesprekstaal button.aan{background:#37352C;border-color:#37352C;color:#F8F7F4}
+.iv2 .i2-gesprekstaal button:focus-visible{outline:3px solid #F2DF4E;outline-offset:2px}
+.iv2 .i2-gesprekstaal small{margin-left:10px;color:#6B665C;font-size:13px;white-space:nowrap}
 .iv2 .i2-branche{padding:4px 12px;border-radius:99px;font-size:14px;font-weight:700;white-space:nowrap}
 .iv2 .i2-door{border-left:1px solid #DDD8CE;padding-left:16px;color:#5C594F;white-space:nowrap}
 .iv2 .i2-opslag{margin-left:auto;font-size:14px;color:#6B665C;white-space:nowrap}.iv2 .i2-opslag.opgeslagen{color:#2F6B3E}.iv2 .i2-opslag.fout{color:#A2321F;font-weight:700}
