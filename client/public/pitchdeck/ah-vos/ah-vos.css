@@ -1,0 +1,222 @@
+/* Albert Heijn Vos (basis DekaMarkt en ALDI): klantkleur en klantenoverzicht */
+:root{--klant-tekst:#F8F7F4}
+.ref3{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+.ref3 .review{background:var(--wit,#fff);border-style:solid;border-color:var(--lijn)}
+.slide .ref3 .review p{font-size:17px!important;line-height:1.45!important;color:var(--espresso)}
+.klantgrid{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(5,1fr);gap:14px}
+.klantgrid li{height:120px;border:1px solid var(--lijn);border-radius:20px;display:grid;place-items:center;padding:18px;background:#fff}
+.klantgrid img{max-width:100%;max-height:62px;object-fit:contain}
+.klantgrid .tekstlogo span{font-weight:800;font-size:26px;letter-spacing:-.04em}
+@media (max-width:900px){.ref3{grid-template-columns:1fr}.klantgrid{grid-template-columns:repeat(2,1fr)}.klantgrid li{height:96px}}
+
+/* v2 */
+.pd-cover .lead{margin-top:clamp(44px,4.4vw,72px)}
+.reel-scherm::after{background:linear-gradient(transparent 38%,rgba(55,53,44,.55) 58%,rgba(55,53,44,.96) 82%)}
+.reel-scherm::before{content:"";position:absolute;left:0;right:0;top:0;height:22%;z-index:1;background:linear-gradient(rgba(55,53,44,.6),transparent);pointer-events:none}
+.reel-bg{top:0!important;bottom:0;height:100%!important;-webkit-mask-image:none!important;mask-image:none!important}
+.reel-top{display:none}
+.merk-g{position:absolute;top:18px;left:16px;z-index:3;width:78px;height:17px;background:var(--accent);-webkit-mask:url(/d3/logo-w.svg) left center/contain no-repeat;mask:url(/d3/logo-w.svg) left center/contain no-repeat}
+.reel-zij{bottom:230px}
+.reel-onder{gap:10px}
+.reel-kop{display:grid;gap:10px;justify-items:start}
+.reel-kop>b{font:800 26px/.95 "Jakarta",system-ui,sans-serif;letter-spacing:-.045em;color:var(--offwhite)}
+.reel-kop>b .serif{display:block;color:var(--accent);margin-top:4px}
+.reel-kop .loclabel{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 10px;border-radius:99px;background:rgba(248,247,244,.16);color:var(--offwhite);font:700 11.5px "Jakarta",system-ui,sans-serif}
+.reel-kop .loclabel svg{width:12px;height:12px;stroke:currentColor;fill:none;stroke-width:2}
+.lbanden{display:grid;gap:10px;-webkit-mask:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent);mask:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent)}
+.lband{display:flex;overflow:hidden}
+.lband ul{list-style:none;margin:0;padding:0;display:flex;flex:none;animation:lband 34s linear infinite}
+.lband.terug ul{animation-direction:reverse;animation-duration:40s}
+.lband li{flex:none;width:280px;height:112px;display:grid;place-items:center;padding:0 34px}
+.lband img{max-width:100%;max-height:60px;object-fit:contain}
+.lband .tekstlogo span{font-weight:800;font-size:28px;letter-spacing:-.04em}
+@keyframes lband{to{transform:translateX(-100%)}}
+@media (prefers-reduced-motion:reduce){.lband ul{animation:none}}
+.logo-roze{display:block;width:clamp(260px,46vw,760px);aspect-ratio:660/170;background:var(--accent);-webkit-mask:url(/d3/logo-w.svg) left center/contain no-repeat;mask:url(/d3/logo-w.svg) left center/contain no-repeat}
+.slogan2{margin:0;font-weight:700;letter-spacing:-.045em;line-height:1;color:var(--accent);white-space:nowrap}
+.slogan2 span{display:inline-block}
+
+/* ALDI (basis Action) */
+.ref2{grid-template-columns:repeat(2,1fr)}
+.docsrij{max-width:980px}
+.wit .docsrij li{border-color:var(--lijn)}
+.wit .docsrij b{color:var(--espresso)}
+.wit .docsrij small{color:var(--tekst-2);opacity:1}
+
+.pd-cover .klantlogo{background:#fff;color:#37352C;font-weight:800;font-size:30px;letter-spacing:-.045em;padding:8px 20px;border-radius:14px;line-height:1}
+/* Introductie: de drie brandbookkleuren */
+.intro3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+.intro3{grid-template-rows:auto auto 1fr}
+.intro3 article{border-radius:26px;padding:30px 30px 32px;display:grid;grid-row:span 3;grid-template-rows:subgrid;row-gap:12px;align-content:start;color:var(--espresso);position:relative;overflow:hidden}
+.intro3 .i-p{background:#CEDBBC}.intro3 .i-s{background:#DCE5CF}.intro3 .i-r{background:#E9EFE1}
+.intro3 article::after{content:"";position:absolute;right:-46px;top:-46px;width:150px;height:150px;border-radius:50%;background:rgba(255,255,255,.35)}
+.intro3 .i-lab{font-size:12.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;opacity:.7;position:relative;z-index:1}
+.intro3 h3{font-size:clamp(24px,2vw,30px);line-height:1;letter-spacing:-.045em;margin:6px 0 4px;position:relative;z-index:1}
+.slide .intro3 p{margin:0;color:var(--espresso)!important;font-size:15px!important;line-height:1.42!important;position:relative;z-index:1}
+.intro-voet{display:flex;align-items:center;justify-content:space-between;gap:24px;margin-top:34px;flex-wrap:wrap}
+.intro-slot{font-weight:800;font-size:clamp(40px,4.2vw,66px);letter-spacing:-.05em;line-height:1;color:var(--espresso)}
+.intro-slot .serif{color:var(--espresso)}
+.intro-chips{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
+.intro-chips li{background:var(--espresso);color:var(--offwhite);border-radius:99px;padding:9px 16px;font-weight:650;font-size:14px}
+@media (max-width:900px){.intro3{grid-template-columns:1fr;grid-template-rows:none}.intro3 article{grid-row:auto;display:flex;flex-direction:column}}
+
+/* Introductie op een groene slide */
+.accent .intro3 .i-p{background:#F8F7F4}.accent .intro3 .i-s{background:rgba(248,247,244,.62)}.accent .intro3 .i-r{background:rgba(248,247,244,.36)}
+.accent .intro3 article::after{background:rgba(206,219,188,.45)}
+
+.pd-cover .klantlogo{background:transparent!important;padding:0!important;box-shadow:none!important}
+.pd-cover .klantlogo img{height:76px!important}
+
+/* DekaMarkt: logo op een wit vlak op de cover */
+.pd-cover .klantlogo{background:#fff!important;padding:10px 18px!important;border-radius:14px!important;height:auto!important}
+.pd-cover .klantlogo img{height:56px!important;display:block}
+
+/* Wat we hoorden: drie wensen onder de cijfers */
+.wens3{display:grid;grid-template-columns:repeat(3,1fr);gap:0;margin-top:44px;border-top:1px solid var(--lijn)}
+.wens3 div{padding:22px 26px 0 0}
+.wens3 div+div{padding-left:26px;border-left:1px solid var(--lijn)}
+.wens3 b{display:block;font-size:22px;letter-spacing:-.03em;line-height:1.1}
+.wens3 span{display:block;margin-top:8px;font-size:15px;line-height:1.45;color:var(--tekst-2)}
+.feiten .feit b{white-space:nowrap}
+
+/* Waarom mensen afhaken: vier oorzaken */
+.oorzaak4{display:grid;grid-template-columns:repeat(4,1fr);gap:18px}
+.oorzaak4 article{background:var(--wit);border:1px solid var(--lijn);border-radius:24px;padding:28px 26px;display:flex;flex-direction:column;gap:12px;min-height:300px}
+.oorzaak4 .nr{font-size:72px;line-height:.8;font-weight:800;letter-spacing:-.08em;color:transparent;-webkit-text-stroke:1.4px var(--espresso)}
+.oorzaak4 h3{font-size:25px;line-height:1.02;letter-spacing:-.04em;margin:22px 0 0}
+.slide .oorzaak4 p{margin:0;font-size:15px!important;line-height:1.45!important;color:var(--tekst-2)}
+.oorzaak4 small{margin-top:auto;align-self:flex-start;background:var(--accent);color:var(--espresso);border-radius:99px;padding:7px 13px;font-weight:700;font-size:13px}
+
+/* Twee modules */
+.twee{display:grid;grid-template-columns:repeat(2,1fr);gap:22px}
+.twee article{background:rgba(248,247,244,.06);border:1px solid rgba(248,247,244,.14);border-radius:24px;padding:32px 32px 30px;display:flex;flex-direction:column;gap:14px}
+.twee .nr{font-size:90px;line-height:.8;font-weight:800;letter-spacing:-.08em;color:transparent;-webkit-text-stroke:1.5px rgba(248,247,244,.5)}
+.twee h3{font-size:32px;line-height:1;letter-spacing:-.04em;margin:18px 0 0}
+.twee p{color:rgba(248,247,244,.72);margin:0;font-size:13pt;line-height:16pt;letter-spacing:-.02em}
+.twee ul{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:9px}
+.twee li{display:grid;grid-template-columns:22px 1fr;gap:10px;font-size:15px;line-height:1.4}
+.twee li svg{width:20px;height:20px;color:var(--accent);margin-top:1px}
+.twee .start{margin-top:auto;padding-top:16px;border-top:1px solid rgba(248,247,244,.14);display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.twee .start span{font-size:13px;color:rgba(248,247,244,.6);text-transform:uppercase;letter-spacing:.06em;font-weight:650}
+.twee .start b{font-size:26px;letter-spacing:-.04em;color:var(--accent)}
+
+/* Rustig instromen: de eerste week */
+.logboek.week{margin-top:0}
+.logboek.week li{grid-template-columns:84px 1fr}
+.logboek.week .st{margin-top:10px;display:inline-flex}
+
+/* Taal en veiligheid: kandidaatprofiel */
+.taalkaart{margin-top:8px}
+
+/* Plan naar januari */
+.plan5{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(5,1fr);border-top:2px solid var(--espresso)}
+.plan5 li{padding:24px 22px 0 0;position:relative}
+.plan5 li+li{padding-left:22px;border-left:1px solid var(--lijn)}
+.plan5 li::before{content:"";position:absolute;top:-7px;left:0;width:12px;height:12px;border-radius:50%;background:var(--accent);border:2px solid var(--espresso)}
+.plan5 li+li::before{left:-7px}
+.plan5 small{display:block;font-size:12.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--tekst-2)}
+.plan5 b{display:block;margin-top:10px;font-size:23px;letter-spacing:-.035em;line-height:1.08}
+.plan5 span{display:block;margin-top:10px;font-size:15px;line-height:1.45;color:var(--tekst-2)}
+
+@media (max-width:900px){
+  .wens3,.oorzaak4,.twee,.plan5{grid-template-columns:1fr}
+  .wens3 div+div,.plan5 li+li{padding-left:0;border-left:0}
+  .wens3 div{padding-bottom:18px;border-bottom:1px solid var(--lijn)}
+  .oorzaak4 article{min-height:0}
+  .plan5 li,.plan5 li+li{padding:22px 0 18px 26px;border-left:1px solid var(--lijn)}
+  .plan5 li::before,.plan5 li+li::before{left:-7px;top:26px}
+  .plan5{border-top:0}
+}
+.logboek.week .st.klant{background:rgba(248,247,244,.14);color:var(--offwhite)}
+.logboek.week .st.klant::before{background:var(--offwhite)}
+@media (max-width:900px){
+  .taalkaart th:nth-child(2),.taalkaart td:nth-child(2){display:table-cell}
+  .taalkaart th:nth-child(3),.taalkaart td:nth-child(3){display:none}
+}
+
+/* Tarieven: staffel omrekenfactor */
+.staffel{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;align-items:end;margin-top:34px;max-width:620px}
+.trede{border:1px solid rgba(248,247,244,.2);border-radius:16px;padding:14px 14px 16px;display:flex;flex-direction:column;justify-content:flex-end;gap:6px}
+.trede small{font-size:12px;line-height:1.3;color:rgba(248,247,244,.65)}
+.trede b{font-size:30px;letter-spacing:-.04em;line-height:1}
+.trede span{font-size:12px;color:rgba(55,53,44,.75)}
+.trede.t0{height:190px;background:var(--accent);border-color:var(--accent);color:var(--espresso)}
+.trede.t0 small{color:rgba(55,53,44,.75)}
+.trede.t1{height:164px}.trede.t2{height:138px}.trede.t3{height:112px}
+.trede.t3 b{font-size:21px}
+@media (max-width:900px){.staffel{grid-template-columns:repeat(2,1fr)}.trede.t0,.trede.t1,.trede.t2,.trede.t3{height:auto;min-height:110px}}
+
+/* Ons voorstel: tekst links, staffel groot rechts */
+.voorstel2{display:grid;grid-template-columns:.9fr 1.1fr;gap:72px;align-items:end}
+.voorstel2 h2{font-size:clamp(44px,5.2vw,86px);line-height:.9;letter-spacing:-.06em;margin:20px 0 0}
+.voorstel2 .lead{margin-top:22px;color:rgba(248,247,244,.75);max-width:26em}
+.voorstel2 .staffel{margin-top:0;max-width:none;gap:14px}
+.voorstel2 .trede{padding:20px 18px 22px;border-radius:20px}
+.voorstel2 .trede small{font-size:13.5px}
+.voorstel2 .trede b{font-size:clamp(34px,3.4vw,52px)}
+.voorstel2 .trede span{font-size:13.5px}
+.voorstel2 .trede.t0{height:340px}.voorstel2 .trede.t1{height:290px}.voorstel2 .trede.t2{height:240px}.voorstel2 .trede.t3{height:190px}
+.voorstel2 .trede.t3 b{font-size:clamp(20px,1.8vw,27px);white-space:nowrap}
+@media (max-width:900px){.voorstel2{grid-template-columns:1fr;gap:30px}.voorstel2 .trede.t0,.voorstel2 .trede.t1,.voorstel2 .trede.t2,.voorstel2 .trede.t3{height:auto;min-height:130px}}
+
+/* ================= Albert Heijn Vos ================= */
+:root{--klant-tekst:#fff}
+/* Introductie in lichtblauw in plaats van groen */
+.intro3 .i-p{background:#C7DFF4}.intro3 .i-s{background:#D8E8F7}.intro3 .i-r{background:#E8F1FA}
+.accent .intro3 .i-p{background:#F8F7F4}.accent .intro3 .i-s{background:rgba(248,247,244,.62)}.accent .intro3 .i-r{background:rgba(248,247,244,.36)}
+.accent .intro3 article::after{background:rgba(199,223,244,.5)}
+
+/* Cover zonder foto: de mascotte wijst naar de kop */
+.pd-cover{overflow:hidden}
+.cover-vos{position:absolute;right:3%;bottom:6vh;z-index:1;width:min(25vw,380px);height:auto;filter:drop-shadow(0 30px 40px rgba(0,0,0,.35))}
+.pd-cover .pd-badge{top:12vh;right:28vw}
+.pd-cover .klantlogo{font-size:24px!important;padding:12px 18px!important}
+.pd-tussen .pd-badge{top:8vh;right:4%}
+@media (max-width:1200px){.pd-cover .pd-badge{right:6%}.cover-vos{width:min(34vw,380px);opacity:.95}}
+@media (max-width:900px){.cover-vos{display:none}}
+.pd-merk .klantnaam{white-space:nowrap}
+@media (max-width:420px){.pd-merk .klantnaam{font-size:13px}}
+
+/* Wat jullie zoeken: vijf winkels en drie functies */
+.winkels5{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px}
+.winkels5 li{background:var(--wit,#fff);border:1px solid var(--lijn);border-radius:22px;padding:22px 20px 20px;display:flex;flex-direction:column;gap:6px;min-height:170px;position:relative}
+.winkels5 svg{width:22px;height:22px;stroke:var(--espresso);fill:none;stroke-width:1.7}
+.winkels5 b{font-size:22px;letter-spacing:-.035em;line-height:1.05;margin-top:auto}
+.winkels5 span{font-size:14px;color:var(--tekst-2);line-height:1.35}
+.functies3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;margin-top:34px;border-top:2px solid var(--espresso)}
+.functies3 div{padding:20px 24px 0 0}
+.functies3 div+div{padding-left:24px;border-left:1px solid var(--lijn)}
+.functies3 b{display:block;font-size:22px;letter-spacing:-.03em;line-height:1.1}
+.functies3 span{display:block;margin-top:8px;font-size:15px;line-height:1.45;color:var(--tekst-2)}
+.bron{margin:22px 0 0;font-size:13px!important;color:var(--tekst-2)}
+.bron a{color:inherit}
+
+/* Campagnes zonder foto: typografische reels */
+.reel-vlak{position:absolute;inset:0;background:linear-gradient(160deg,#C7DFF4 0%,#7DB6E3 55%,#37352C 100%)}
+.reel-vlak.v2{background:linear-gradient(160deg,#F8F7F4 0%,#C7DFF4 50%,#37352C 100%)}
+.reel-vlak.v3{background:linear-gradient(160deg,#9CC7EC 0%,#4E8FC7 50%,#37352C 100%)}
+.reel-vlak svg{position:absolute;left:50%;top:30%;width:58%;transform:translate(-50%,-50%);stroke:rgba(55,53,44,.28);fill:none;stroke-width:1.1;stroke-linecap:round;stroke-linejoin:round}
+
+/* Jong personeel: regels en wat we vastleggen */
+.vastleg{background:var(--espresso);color:var(--offwhite);border-radius:26px;padding:28px;box-shadow:0 50px 80px -50px rgba(31,30,25,.7);margin-top:40px}
+.vastleg header{padding-bottom:16px;border-bottom:1px solid rgba(248,247,244,.16)}
+.vastleg header b{font-size:17px;display:block}
+.vastleg header span{font-size:13px;color:rgba(248,247,244,.6)}
+.vastleg ul{list-style:none;margin:0;padding:0}
+.vastleg li{display:grid;grid-template-columns:26px 1fr;gap:12px;padding:16px 0;border-bottom:1px solid rgba(248,247,244,.1)}
+.vastleg li:last-child{border-bottom:0}
+.vastleg li svg{width:20px;height:20px;color:var(--accent);margin-top:2px}
+.vastleg li b{display:block;font-size:16px}
+.vastleg li span{display:block;font-size:14px;color:rgba(248,247,244,.65);margin-top:3px;line-height:1.4}
+
+/* Twee opties */
+.twee .start b{color:var(--offwhite)}
+.opties-voet{margin:26px 0 0;font-size:16px!important;color:rgba(248,247,244,.75)}
+.opties-voet .serif{color:var(--accent)}
+
+@media (max-width:900px){
+  .winkels5{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .winkels5 li{min-height:130px}
+  .functies3{grid-template-columns:1fr}
+  .functies3 div+div{padding-left:0;border-left:0;border-top:1px solid var(--lijn);margin-top:18px}
+}
