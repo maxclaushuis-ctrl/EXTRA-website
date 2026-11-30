@@ -15,6 +15,7 @@ function test(naam: string, conditie: boolean, detail?: string) {
 }
 
 test("eg is een deck", isDeck("eg"));
+test("ah-vos is een deck", isDeck("ah-vos"));
 test("onbekend deck wordt geweigerd", !isDeck("../etc") && !isDeck(undefined));
 test("geldige code", isCode("7f3a9cb21e"));
 test("code met hoofdletters of te kort wordt geweigerd", !isCode("7F3A9CB21E") && !isCode("abc") && !isCode("7f3a9cb21e<"));
