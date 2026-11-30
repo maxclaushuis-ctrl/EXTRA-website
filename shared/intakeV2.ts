@@ -783,6 +783,56 @@ export function wijzigingen(oud: IntakeV2 | null | undefined, nieuw: IntakeV2): 
   return uit;
 }
 
+// ─── Twee versies samenvoegen ───────────────────────────────────────────────
+
+export interface Samengevoegd {
+  /** De samengevoegde intake: wat elders is bewaard, met de eigen wijzigingen erbij. Bij een botsing wint hier de eigen versie. */
+  mijn: IntakeV2;
+  /** Dezelfde samenvoeging, maar bij een botsing wint de elders bewaarde versie. */
+  opgeslagen: IntakeV2;
+  /** Antwoorden die aan beide kanten anders zijn veranderd: daar moet iemand kiezen. */
+  botsingen: string[];
+}
+
+/**
+ * Voegt niet verstuurd werk samen met een versie die intussen elders is bewaard (een ander tabblad, een collega,
+ * of een verzoek waarvan het antwoord verloren ging). `basis` is de laatste stand die dit apparaat van de server
+ * kende; null of undefined als die onbekend is. Wat maar aan één kant is veranderd, gaat altijd mee: er wordt
+ * niets stil weggegooid. Alleen wat aan beide kanten anders is veranderd, is een botsing.
+ */
+export function samenvoegen(basis: IntakeV2 | null | undefined, mijn: IntakeV2, opgeslagen: IntakeV2): Samengevoegd {
+  const bekend = basis !== null && basis !== undefined;
+  const b = (basis || {}) as Record<string, unknown>;
+  const m = mijn as Record<string, unknown>, o = opgeslagen as Record<string, unknown>;
+  const uitMijn: Record<string, unknown> = { ...o }, uitOpgeslagen: Record<string, unknown> = { ...o };
+  const botsingen: string[] = [];
+  const zet = (doel: Record<string, unknown>, k: string, v: unknown) => { if (v === undefined) delete doel[k]; else doel[k] = v; };
+  for (const k of Array.from(new Set([...Object.keys(m), ...Object.keys(o)]))) {
+    if (k === "_versie") continue;
+    if (k === "bronnen" || k === "bevestigd") {
+      // Per veld: wat hier is veranderd, gaat mee.
+      const bm = (m[k] || {}) as Record<string, unknown>, bb = (b[k] || {}) as Record<string, unknown>;
+      const samen = { ...((o[k] || {}) as Record<string, unknown>) };
+      for (const sub of Object.keys(bm)) if (!bekend || !gelijk(bm[sub], bb[sub])) samen[sub] = bm[sub];
+      if (Object.keys(samen).length) { uitMijn[k] = samen; uitOpgeslagen[k] = samen; }
+      continue;
+    }
+    if (gelijk(m[k], o[k])) continue;
+    const mijnVeranderd = !bekend || !gelijk(m[k], b[k]);
+    const daarVeranderd = !bekend || !gelijk(o[k], b[k]);
+    if (mijnVeranderd && !daarVeranderd) { zet(uitMijn, k, m[k]); zet(uitOpgeslagen, k, m[k]); }
+    else if (mijnVeranderd && daarVeranderd) { botsingen.push(k); zet(uitMijn, k, m[k]); }
+    // Alleen elders veranderd: die versie staat er al in.
+  }
+  return { mijn: { ...uitMijn, _versie: 2 } as IntakeV2, opgeslagen: { ...uitOpgeslagen, _versie: 2 } as IntakeV2, botsingen: botsingen.sort() };
+}
+
+/** De vraag bij een antwoord, kort genoeg voor een lijstje in een melding. */
+export function vraagKort(veld: string): string {
+  const t = VRAGEN[veld] || veld;
+  return t.length > 70 ? `${t.slice(0, 67).trimEnd()}...` : t;
+}
+
 /** Schoont wat de browser stuurt: alleen een object met _versie 2, begrensd in omvang. */
 export function valideerIntakeV2(ruw: unknown): IntakeV2 | null {
   if (!ruw || typeof ruw !== "object" || Array.isArray(ruw)) return null;

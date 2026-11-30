@@ -5,8 +5,10 @@
  * een hulpmiddel bij een gesprek, geen script: de kandidaat vertelt, de interviewer legt
  * de kern vast. Wat het voortraject al weet staat klaar met de bron erbij.
  *
- * Opslaan gaat vanzelf en is altijd zichtbaar (opslaan, opgeslagen, mislukt). Lukt het niet,
- * dan blijft het werk in dit tabblad bewaard en probeert het scherm het opnieuw. Er wordt
+ * Opslaan gaat vanzelf en is altijd zichtbaar (opslaan, opgeslagen, mislukt met de oorzaak). Lukt het
+ * niet, dan blijft het werk op dit apparaat bewaard, ook als het tabblad sluit, en probeert het scherm
+ * het opnieuw. Is de intake intussen elders opgeslagen, dan wordt samengevoegd: wat maar aan één kant
+ * veranderde gaat mee, bij een botsing kiest de interviewer. Er gaat niets stil verloren. Er wordt
  * nooit vanzelf doorgegaan naar een volgend hoofdstuk.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -15,9 +17,9 @@ import {
   APP_UITLEG, BINDING, CONTACT, ERVARING_DUUR, HOOFDSTUKKEN, KANALEN, KEUZEFACTOREN, KLEDING, KLEUR_WERK,
   CERTIFICATEN, LAAT_THUIS, LASTMINUTE, LOCATIES, MAX_KEUZES, PATROON, PRIORITEITEN, SAMENWERKEN, START_HULP, TAAKNIVEAUS,
   TAALNIVEAUS, TALEN_MEER, TALEN_VAST, VERVOER, WERKRECHT,
-  datumInWoorden, ervaringsvraag, extraTakenVoor, functievragen, gelijk, isV2, kledingTekst, openPunten, rasterTelling3, samenvattingRegels, startIntake,
-  takenVoor, voorbereiding, werkvoorkeuren,
-  type Actie, type Bron, type FunctieCtx, type Hoofdstuk, type IntakeV2, type TaalAntwoord, type Voorbereiding,
+  datumInWoorden, ervaringsvraag, extraTakenVoor, functievragen, gelijk, isV2, kledingTekst, openPunten, rasterTelling3, samenvattingRegels, samenvoegen, startIntake,
+  takenVoor, voorbereiding, vraagKort, werkvoorkeuren,
+  type Actie, type Bron, type FunctieCtx, type Hoofdstuk, type IntakeV2, type Samengevoegd, type TaalAntwoord, type Voorbereiding,
 } from "@shared/intakeV2";
 import type { KaartData } from "./Kaart";
 import { feiten, gespreksmoment, initialen, punten, tegels, tijdlijn } from "@shared/startScherm";
@@ -35,11 +37,57 @@ export function IntakeStart(p: { id: number; sluit: () => void; klaar: () => voi
 
 const BRON_NAAM: Record<Bron, string> = { job: "Job", cv: "cv", formulier: "aanmelding", gesprek: "gesprek" };
 const sleutel = (id: number) => `extra-intake2-${id}`;
-function leesBewaard(id: number): { revisie: number; intake: IntakeV2; nr: number } | null {
-  try { const x = sessionStorage.getItem(sleutel(id)); return x ? JSON.parse(x) : null; } catch { return null; }
+/**
+ * Niet verstuurd werk staat op dit apparaat (localStorage) tot het is opgeslagen, zodat het ook het sluiten van het
+ * tabblad overleeft. Zodra het is opgeslagen gaat het eraf; wat na zeven dagen nog staat, wordt opgeruimd.
+ * `basis` is de laatste stand die dit apparaat van de server kende: nodig om later goed samen te voegen.
+ */
+interface Bewaard { revisie: number; intake: IntakeV2; nr: number; basis?: IntakeV2 | null; tab?: string; at?: number }
+const BEWAAR_MS = 7 * 24 * 60 * 60 * 1000;
+/** Herkent dit tabblad, zodat het niet het werk van een ander tabblad met dezelfde intake weghaalt. */
+const TAB = Math.random().toString(36).slice(2, 10);
+function apparaat(): Storage | null { try { return window.localStorage; } catch { return null; } }
+function leesBewaard(id: number): Bewaard | null {
+  try {
+    // Oudere versies van dit scherm bewaarden in het tabblad zelf (sessionStorage).
+    const x = apparaat()?.getItem(sleutel(id)) ?? sessionStorage.getItem(sleutel(id));
+    if (!x) return null;
+    const w = JSON.parse(x) as Bewaard;
+    if (!w || typeof w.revisie !== "number" || !isV2(w.intake)) return null;
+    if (w.at && Date.now() - w.at > BEWAAR_MS) { schrijfBewaard(id, null); return null; }
+    return w;
+  } catch { return null; }
 }
-function schrijfBewaard(id: number, w: { revisie: number; intake: IntakeV2; nr: number } | null) {
-  try { if (w) sessionStorage.setItem(sleutel(id), JSON.stringify(w)); else sessionStorage.removeItem(sleutel(id)); } catch { /* geen opslag in dit tabblad: het scherm werkt gewoon door */ }
+function schrijfBewaard(id: number, w: Omit<Bewaard, "tab" | "at"> | null, alleenEigen = false) {
+  try {
+    const ls = apparaat();
+    if (w) { ls?.setItem(sleutel(id), JSON.stringify({ ...w, tab: TAB, at: Date.now() })); sessionStorage.removeItem(sleutel(id)); return; }
+    if (alleenEigen) {
+      const x = ls?.getItem(sleutel(id));
+      const van = x ? (JSON.parse(x) as Bewaard).tab : undefined;
+      if (van && van !== TAB) return; // een ander tabblad heeft hier nog niet verstuurd werk staan
+    }
+    ls?.removeItem(sleutel(id)); sessionStorage.removeItem(sleutel(id));
+  } catch { /* geen opslag op dit apparaat: het scherm werkt gewoon door */ }
+}
+/** Ruimt niet verstuurd werk op dat ouder is dan zeven dagen, ook van andere intakes. */
+function ruimOudOp() {
+  try {
+    const ls = apparaat();
+    if (!ls) return;
+    for (let n = ls.length - 1; n >= 0; n--) {
+      const k = ls.key(n);
+      if (!k || !k.startsWith("extra-intake2-")) continue;
+      try { const w = JSON.parse(ls.getItem(k) || "null") as Bewaard | null; if (!w?.at || Date.now() - w.at > BEWAAR_MS) ls.removeItem(k); } catch { ls.removeItem(k); }
+    }
+  } catch { /* niets op te ruimen */ }
+}
+/** Waarom opslaan mislukte, in een paar woorden voor de balk bovenin. */
+function foutReden(e: any): string {
+  if (typeof e?.status !== "number") return "geen verbinding";
+  if (e.status === 401 || e.status === 403) return "niet meer ingelogd: log opnieuw in, je werk blijft hier staan";
+  if (e.status >= 500) return "de server gaf een fout";
+  return String(e.message || `fout ${e.status}`).replace(/\.$/, "");
 }
 const vandaag = () => new Date().toISOString().slice(0, 10);
 const uurMin = (d: Date) => d.toLocaleTimeString("nl-NL", { hour: "2-digit", minute: "2-digit" });
@@ -67,10 +115,15 @@ function IntakeV2Scherm({ id, sluit, klaar, data }: { id: number; sluit: () => v
   const [bezig, setBezig] = useState(false);
   const [fotoKlaar, setFotoKlaar] = useState(!!data.dossier?.foto || !!data.dossier?.fotoOvergeslagen);
   const [hersteld, setHersteld] = useState(false);
+  const [reden, setReden] = useState("");
+  /** Intussen elders opgeslagen en aan beide kanten anders aangepast: de interviewer kiest. */
+  const [keuze, setKeuze] = useState<{ r: Samengevoegd; opgeslagen: IntakeV2; revisie: number } | null>(null);
 
   const stand = useRef<IntakeV2 | null>(null);
   const nrRef = useRef(0);
   const revisie = useRef(data.dossier?.intakeRevisie || 0);
+  /** De laatste stand die de server bevestigde. Nodig om samen te voegen als er intussen elders is opgeslagen. */
+  const basis = useRef<IntakeV2 | null>(null);
   const wachtend = useRef(false);
   const onderweg = useRef(false);
   const gestopt = useRef(false);
@@ -84,11 +137,26 @@ function IntakeV2Scherm({ id, sluit, klaar, data }: { id: number; sluit: () => v
   // Begin: de bewaarde stand, of wat het voortraject al weet. Na een verversing of een
   // verbroken verbinding komt niet verstuurd werk terug uit dit tabblad.
   useEffect(() => {
-    let start: IntakeV2 = begonnen ? (data.dossier!.intake as unknown as IntakeV2) : startIntake(data.voortraject!);
+    ruimOudOp();
+    const opgeslagen: IntakeV2 = begonnen ? (data.dossier!.intake as unknown as IntakeV2) : { _versie: 2 };
+    basis.current = opgeslagen;
+    let start: IntakeV2 = begonnen ? opgeslagen : startIntake(data.voortraject!);
     let beginNr = begonnen ? Math.min(9, Math.max(1, data.dossier!.intakeStap || 1)) : 0;
     const bewaard = leesBewaard(id);
-    if (bewaard && bewaard.revisie === revisie.current && !gelijk(bewaard.intake, start)) {
-      start = bewaard.intake; beginNr = bewaard.nr || beginNr; wachtend.current = true; setHersteld(true);
+    if (bewaard && !gelijk(bewaard.intake, start)) {
+      if (bewaard.revisie === revisie.current) {
+        start = bewaard.intake; beginNr = bewaard.nr || beginNr; wachtend.current = true; setHersteld(true);
+      } else {
+        // Intussen is er opgeslagen (in een ander tabblad, door een collega, of de laatste poging kwam toch aan).
+        // Niet weggooien: samenvoegen met de stand van toen. Botst er iets, dan kiest de interviewer.
+        const r = samenvoegen(bewaard.basis === undefined ? null : bewaard.basis, bewaard.intake, start);
+        beginNr = bewaard.nr || beginNr; wachtend.current = true; setHersteld(true);
+        if (r.botsingen.length) { gestopt.current = true; setKeuze({ r, opgeslagen: start, revisie: revisie.current }); }
+        else start = r.mijn;
+      }
+      // Dit scherm neemt het werk over: anders herkent het dit na opslaan niet als het zijne en blijft het op het apparaat staan.
+      // Revisie en basis blijven die van toen, zodat samenvoegen ook na nog een keer sluiten goed gaat.
+      schrijfBewaard(id, { revisie: bewaard.revisie, intake: bewaard.intake, nr: bewaard.nr, basis: bewaard.basis });
     } else schrijfBewaard(id, null);
     stand.current = start; nrRef.current = beginNr;
     setIntake(start); setNr(beginNr);
@@ -97,18 +165,24 @@ function IntakeV2Scherm({ id, sluit, klaar, data }: { id: number; sluit: () => v
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Ook vanaf de voorbereiding (stap 0) wordt verstuurd, bijvoorbeeld notities. De server houdt dan de stap waar de intake stond.
   const stuur = useCallback(async (): Promise<boolean> => {
     if (onderweg.current || !wachtend.current || !stand.current || gestopt.current) return !wachtend.current;
-    if (nrRef.current < 1) return true;
     onderweg.current = true; wachtend.current = false;
+    const verstuurd = stand.current;
     setOpslag("bezig");
     try {
-      const r = await api<{ revisie: number }>(`/api/sollicitanten/intake2/${id}`, { method: "PUT", body: { intake: stand.current, stap: nrRef.current, revisie: revisie.current } });
+      const r = await api<{ revisie: number }>(`/api/sollicitanten/intake2/${id}`, { method: "PUT", body: { intake: verstuurd, stap: nrRef.current, revisie: revisie.current } });
       revisie.current = r.revisie;
-      if (!wachtend.current) schrijfBewaard(id, null); else schrijfBewaard(id, { revisie: revisie.current, intake: stand.current!, nr: nrRef.current });
-      setOpslag("opgeslagen"); setOpgeslagenOm(new Date()); setHersteld(false);
+      basis.current = verstuurd;
+      if (!wachtend.current) schrijfBewaard(id, null, true); else schrijfBewaard(id, { revisie: revisie.current, intake: stand.current!, nr: nrRef.current, basis: basis.current });
+      setOpslag("opgeslagen"); setOpgeslagenOm(new Date()); setHersteld(false); setReden("");
     } catch (e: any) {
-      if (e?.data?.conflict) {
+      if (e?.data?.conflict && isV2(e.data.intake) && typeof e.data.revisie === "number") {
+        wachtend.current = true; onderweg.current = false;
+        nieuwereStand(e.data.intake as IntakeV2, e.data.revisie);
+        return false;
+      } else if (e?.data?.conflict) {
         gestopt.current = true;
         setConflict({ tekst: e.message, intake: (e.data.intake as IntakeV2) || null, revisie: e.data.revisie ?? null });
       } else if (e?.data?.afgerond) {
@@ -116,6 +190,7 @@ function IntakeV2Scherm({ id, sluit, klaar, data }: { id: number; sluit: () => v
         melding("Deze intake is al afgerond."); klaarRef.current();
       } else {
         wachtend.current = true;
+        setReden(foutReden(e));
         setOpslag("fout");
         clearTimeout(timer.current);
         timer.current = setTimeout(() => void stuur(), 5000);
@@ -130,9 +205,29 @@ function IntakeV2Scherm({ id, sluit, klaar, data }: { id: number; sluit: () => v
 
   function plan(direct = false) {
     wachtend.current = true;
-    if (stand.current) schrijfBewaard(id, { revisie: revisie.current, intake: stand.current, nr: nrRef.current });
+    if (stand.current) schrijfBewaard(id, { revisie: revisie.current, intake: stand.current, nr: nrRef.current, basis: basis.current });
     clearTimeout(timer.current);
     timer.current = setTimeout(() => void stuur(), direct ? 0 : 700);
+  }
+
+  /**
+   * De server heeft een nieuwere stand. Wat maar aan één kant veranderde, gaat mee en wordt meteen opgeslagen.
+   * Botst er iets, dan wordt er niets verstuurd tot de interviewer kiest; het werk blijft tot dan op dit apparaat.
+   */
+  function nieuwereStand(opgeslagen: IntakeV2, nieuweRevisie: number) {
+    const r = samenvoegen(basis.current, stand.current!, opgeslagen);
+    if (r.botsingen.length) { gestopt.current = true; setOpslag("rust"); setKeuze({ r, opgeslagen, revisie: nieuweRevisie }); return; }
+    basis.current = opgeslagen; revisie.current = nieuweRevisie;
+    stand.current = r.mijn; setIntake(r.mijn);
+    plan(true);
+  }
+  function kies(welke: "mijn" | "opgeslagen") {
+    if (!keuze) return;
+    const gekozen = welke === "mijn" ? keuze.r.mijn : keuze.r.opgeslagen;
+    basis.current = keuze.opgeslagen; revisie.current = keuze.revisie;
+    stand.current = gekozen; setIntake(gekozen);
+    setKeuze(null); gestopt.current = false; setOpslag("rust");
+    plan(true);
   }
 
   function zet(patch: Partial<IntakeV2>) {
@@ -168,7 +263,7 @@ function IntakeV2Scherm({ id, sluit, klaar, data }: { id: number; sluit: () => v
   // Bij wegklikken of sluiten van het tabblad: wat nog niet verstuurd is, gaat alsnog mee.
   useEffect(() => {
     const weg = () => {
-      if (!wachtend.current || !stand.current || gestopt.current || nrRef.current < 1) return;
+      if (!wachtend.current || !stand.current || gestopt.current) return;
       fetch(`/api/sollicitanten/intake2/${id}`, { method: "PUT", keepalive: true, credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ intake: stand.current, stap: nrRef.current, revisie: revisie.current }) }).catch(() => {});
     };
     const terug = () => { if (wachtend.current) void stuur(); };
@@ -188,7 +283,7 @@ function IntakeV2Scherm({ id, sluit, klaar, data }: { id: number; sluit: () => v
 
   async function sluitAf() {
     clearTimeout(timer.current);
-    if (wachtend.current && !(await stuur())) { melding("Nog niet alles is opgeslagen. Het blijft in dit tabblad bewaard; probeer het zo nog eens."); return; }
+    if (wachtend.current && !(await stuur())) { melding("Nog niet alles is opgeslagen. Het blijft op dit apparaat bewaard en gaat mee zodra het weer lukt; probeer het zo nog eens."); return; }
     sluit();
   }
   async function rondAf(toch = false) {
@@ -204,14 +299,15 @@ function IntakeV2Scherm({ id, sluit, klaar, data }: { id: number; sluit: () => v
       melding("Intake afgerond. De beoordeling staat klaar.");
       klaarRef.current();
     } catch (e: any) {
-      if (e?.data?.conflict) { gestopt.current = true; setConflict({ tekst: e.message, intake: (e.data.intake as IntakeV2) || null, revisie: e.data.revisie ?? null }); }
+      if (e?.data?.conflict && isV2(e.data.intake) && typeof e.data.revisie === "number") { nieuwereStand(e.data.intake as IntakeV2, e.data.revisie); melding("De intake was intussen elders aangepast. Kijk het na en rond dan opnieuw af."); }
+      else if (e?.data?.conflict) { gestopt.current = true; setConflict({ tekst: e.message, intake: (e.data.intake as IntakeV2) || null, revisie: e.data.revisie ?? null }); }
       else melding(e.message);
       setBezig(false);
     }
   }
   function laadLaatste() {
     if (conflict?.intake && conflict.revisie !== null) {
-      stand.current = conflict.intake; revisie.current = conflict.revisie; setIntake(conflict.intake);
+      stand.current = conflict.intake; revisie.current = conflict.revisie; basis.current = conflict.intake; setIntake(conflict.intake);
     }
     wachtend.current = false; gestopt.current = false; schrijfBewaard(id, null);
     setConflict(null); setOpslag("rust");
@@ -227,7 +323,7 @@ function IntakeV2Scherm({ id, sluit, klaar, data }: { id: number; sluit: () => v
         <span className="i2-branche" style={{ background: BRANCHE[data.branche].vlak, color: BRANCHE[data.branche].tekst }}>{BRANCHE[data.branche].label}</span>
         <span className="i2-door">Interviewer: {afnemer || "jij"}</span>
         <span className={`i2-opslag ${opslag}`} role="status" aria-live="polite">
-          {opslag === "bezig" ? "Opslaan..." : opslag === "fout" ? <>Opslaan mislukt, blijft hier bewaard <button onClick={() => { clearTimeout(timer.current); void stuur(); }}>Nu opnieuw</button></>
+          {opslag === "bezig" ? "Opslaan..." : opslag === "fout" ? <>Opslaan mislukt{reden ? ` (${reden})` : ""}, blijft op dit apparaat bewaard <button onClick={() => { clearTimeout(timer.current); void stuur(); }}>Nu opnieuw</button></>
             : opslag === "opgeslagen" && opgeslagenOm ? `Opgeslagen om ${uurMin(opgeslagenOm)}` : hersteld ? "Niet verstuurd werk teruggezet" : begonnen ? "Concept bewaard" : "Nog niet begonnen"}
         </span>
         <button className="i2-sluit" onClick={sluitAf} aria-label="Sluiten, het concept blijft bewaard">Sluiten</button>
@@ -309,6 +405,20 @@ function IntakeV2Scherm({ id, sluit, klaar, data }: { id: number; sluit: () => v
           <div className="sv-rij" style={{ justifyContent: "flex-end" }}>
             <Knop onClick={() => setAfronden(null)}>Terug naar de intake</Knop>
             <Knop soort="donker" disabled={bezig} onClick={() => { setAfronden(null); void rondAf(true); }}>Toch afronden</Knop>
+          </div>
+        </Dialoog>
+      )}
+      {keuze && (
+        <Dialoog titel="Deze intake is intussen ook elders opgeslagen" sluit={() => {}} breed={560}>
+          <p style={{ marginBottom: 10 }}>Alles wat maar aan één kant is aangepast, is samengevoegd. Bij deze {keuze.r.botsingen.length === 1 ? "vraag" : `${keuze.r.botsingen.length} vragen`} staat hier iets anders dan elders:</p>
+          <ul style={{ margin: "0 0 12px 18px", lineHeight: 1.7 }}>
+            {keuze.r.botsingen.slice(0, 8).map((v) => <li key={v}>{vraagKort(v)}</li>)}
+            {keuze.r.botsingen.length > 8 && <li>en nog {keuze.r.botsingen.length - 8}</li>}
+          </ul>
+          <p className="sv-sub" style={{ marginBottom: 14 }}>Kies welke antwoorden je bij {keuze.r.botsingen.length === 1 ? "deze vraag" : "deze vragen"} houdt. De andere staan nog in de historie van de intake als ze al waren opgeslagen.</p>
+          <div className="sv-rij" style={{ justifyContent: "flex-end" }}>
+            <Knop onClick={() => kies("opgeslagen")}>Opgeslagen antwoorden houden</Knop>
+            <Knop soort="donker" onClick={() => kies("mijn")}>Mijn antwoorden houden</Knop>
           </div>
         </Dialoog>
       )}

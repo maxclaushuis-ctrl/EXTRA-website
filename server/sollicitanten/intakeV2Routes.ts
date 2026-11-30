@@ -27,7 +27,7 @@ import {
 } from "@shared/schema";
 import { functieNaam, isAfwas, ingangBranche, referentieStatus, type Check } from "@shared/sollicitantRegels";
 import {
-  isV2, valideerIntakeV2, valideerBeoordelingV2, wijzigingen, checkUitIntakeV2, medewerkerProfiel, SCHUIVEN_V2,
+  isV2, gelijk, valideerIntakeV2, valideerBeoordelingV2, wijzigingen, checkUitIntakeV2, medewerkerProfiel, SCHUIVEN_V2,
   type IntakeV2, type BeoordelingV2, type FunctieCtx, type Voortraject, type Wijziging,
 } from "@shared/intakeV2";
 import type { JobVelden } from "@shared/jobRegels";
@@ -106,16 +106,19 @@ async function profielVan(c: Candidate, d: SollicitantDossier | undefined) {
 
 const SAMENVOEGEN_MS = 120000;
 
+/** De database of een lopende transactie. Een transactie heeft dezelfde select, update en insert als db. */
+type Db = typeof db;
+
 /**
  * Legt wijzigingen vast als regels. Typt dezelfde persoon binnen twee minuten door in hetzelfde
  * veld, dan is dat één handeling: de laatste regel van die persoon voor dat veld wordt bijgewerkt
  * in plaats van dat elke aanslag een regel wordt. Regels uit een andere bron of van iemand anders
  * blijven altijd staan.
  */
-async function legVast(candidateId: number, w: Wie, onderdeel: "intake" | "beoordeling", lijst: Wijziging[]) {
+async function legVast(candidateId: number, w: Wie, onderdeel: "intake" | "beoordeling", lijst: Wijziging[], ex: Db = db) {
   if (!lijst.length) return;
   const nu = new Date();
-  const recent = await db.select().from(intakeAntwoorden)
+  const recent = await ex.select().from(intakeAntwoorden)
     .where(and(eq(intakeAntwoorden.candidateId, candidateId), eq(intakeAntwoorden.onderdeel, onderdeel), sql`${intakeAntwoorden.at} > ${new Date(nu.getTime() - SAMENVOEGEN_MS)}`))
     .orderBy(desc(intakeAntwoorden.id));
   const laatste = new Map<string, (typeof recent)[number]>();
@@ -125,10 +128,10 @@ async function legVast(candidateId: number, w: Wie, onderdeel: "intake" | "beoor
     const vorig = laatste.get(x.vraag);
     const zelfdeHandeling = vorig && vorig.doorUserId === w.id && vorig.bron === x.bron && x.bron !== "job" && x.bron !== "cv" && x.bron !== "formulier"
       && (vorig.status === "ingevuld" || vorig.status === "aangepast") && (x.status === "ingevuld" || x.status === "aangepast");
-    if (zelfdeHandeling) await db.update(intakeAntwoorden).set({ waarde: x.waarde as any, at: nu }).where(eq(intakeAntwoorden.id, vorig!.id));
+    if (zelfdeHandeling) await ex.update(intakeAntwoorden).set({ waarde: x.waarde as any, at: nu }).where(eq(intakeAntwoorden.id, vorig!.id));
     else nieuw.push({ candidateId, versie: 2, onderdeel, vraag: x.vraag, waarde: x.waarde as any, bron: x.bron, status: x.status, door: w.voornaam, doorUserId: w.id, at: nu });
   }
-  if (nieuw.length) await db.insert(intakeAntwoorden).values(nieuw);
+  if (nieuw.length) await ex.insert(intakeAntwoorden).values(nieuw);
 }
 
 // ─── Routes ─────────────────────────────────────────────────────────────────
@@ -180,19 +183,32 @@ export function registerIntakeV2Routes(
     const w = await h.wie(req);
     const stap = Math.min(9, Math.max(1, Number(req.body?.stap) || d.intakeStap || 1));
     const eerste = d.intakeStatus === "niet_gestart";
-    const bewaard = await db.update(sollicitantDossiers)
-      .set({ intake, intakeStap: stap, intakeStatus: "concept", intakeVersie: 2, intakeDoor: d.intakeDoor || w.naam, intakeRevisie: revisie + 1, bijgewerktAt: new Date() })
-      .where(and(eq(sollicitantDossiers.candidateId, c.id), eq(sollicitantDossiers.intakeRevisie, revisie), eq(sollicitantDossiers.stap, "gesprek_gepland")))
-      .returning({ revisie: sollicitantDossiers.intakeRevisie });
-    if (!bewaard.length) {
+    // Het dossier en de geschiedenis (intake_antwoorden) samen, of geen van beide. Mislukt de geschiedenis, dan staat
+    // het dossier nog op de oude revisie en lukt de volgende poging gewoon (voorheen gaf die een vals conflict).
+    const nieuweRevisie = await db.transaction(async (tx) => {
+      const bewaard = await tx.update(sollicitantDossiers)
+        .set({ intake, intakeStap: stap, intakeStatus: "concept", intakeVersie: 2, intakeDoor: d.intakeDoor || w.naam, intakeRevisie: revisie + 1, bijgewerktAt: new Date() })
+        .where(and(eq(sollicitantDossiers.candidateId, c.id), eq(sollicitantDossiers.intakeRevisie, revisie), eq(sollicitantDossiers.stap, "gesprek_gepland")))
+        .returning({ revisie: sollicitantDossiers.intakeRevisie });
+      if (!bewaard.length) return null;
+      await legVast(c.id, w, "intake", wijzigingen(eerste ? null : (d.intake as IntakeV2), intake), tx as unknown as Db);
+      return bewaard[0].revisie;
+    });
+    if (nieuweRevisie === null) {
       const nu = await h.dossierVan(c.id);
+      // Precies deze inhoud staat er al: het antwoord op een eerdere poging ging onderweg verloren. Dat is geen conflict.
+      if (nu && nu.stap === "gesprek_gepland" && nu.intakeVersie === 2 && isV2(nu.intake) && gelijk(nu.intake, intake)) {
+        return res.json({ ok: true, revisie: nu.intakeRevisie, al: true });
+      }
       const door = await laatsteBewerker(c.id);
-      throw h.Fout(409, `${door && door !== w.voornaam ? door : "Iemand"} heeft deze intake intussen aangepast. Laad de laatste stand om verder te gaan; jouw laatste wijziging is niet bewaard.`,
+      throw h.Fout(409, `${door && door !== w.voornaam ? door : "Iemand"} heeft deze intake intussen aangepast.`,
         { conflict: true, revisie: nu?.intakeRevisie ?? null, intake: nu?.intake ?? null });
     }
-    if (eerste) await h.log(c.id, w, "intake_gestart", `Intake gestart door ${w.voornaam} (formulier versie 2)`);
-    await legVast(c.id, w, "intake", wijzigingen(eerste ? null : (d.intake as IntakeV2), intake));
-    res.json({ ok: true, revisie: bewaard[0].revisie });
+    if (eerste) {
+      try { await h.log(c.id, w, "intake_gestart", `Intake gestart door ${w.voornaam} (formulier versie 2)`); }
+      catch (e: any) { console.error("[Sollicitanten] tijdlijn bij intake gestart mislukt:", e?.message || e); }
+    }
+    res.json({ ok: true, revisie: nieuweRevisie });
   }));
 
   // Afronden. Kan maar één keer: een tweede klik krijgt hetzelfde antwoord zonder dat er iets dubbel gebeurt.
@@ -207,22 +223,27 @@ export function registerIntakeV2Routes(
     if (!intake) throw h.Fout(400, "Er is nog niets ingevuld.");
     const nu = new Date();
     const controle = checkUitIntakeV2(intake, w.voornaam, nu.toISOString(), d.controle as Check);
-    const gedaan = await db.update(sollicitantDossiers)
-      .set({ intake, intakeStatus: "afgerond", intakeVersie: 2, intakeAfgerondAt: nu, intakeDoor: d.intakeDoor || w.naam, controle, stap: "beoordelen", stapSinds: nu, intakeRevisie: d.intakeRevisie + 1, bijgewerktAt: nu })
-      .where(and(eq(sollicitantDossiers.candidateId, c.id), eq(sollicitantDossiers.stap, "gesprek_gepland"), eq(sollicitantDossiers.intakeRevisie, d.intakeRevisie)))
-      .returning({ id: sollicitantDossiers.id });
-    if (!gedaan.length) {
+    const twv = intake.werkrecht === "twv_nodig" && !c.needsTwv;
+    // Afronden, de geschiedenis en "TWV nodig" op de kandidaat samen, of geen van beide. Anders kon een tweede poging
+    // "al afgerond" zien en de TWV-markering overslaan.
+    const gedaan = await db.transaction(async (tx) => {
+      const rij = await tx.update(sollicitantDossiers)
+        .set({ intake, intakeStatus: "afgerond", intakeVersie: 2, intakeAfgerondAt: nu, intakeDoor: d.intakeDoor || w.naam, controle, stap: "beoordelen", stapSinds: nu, intakeRevisie: d.intakeRevisie + 1, bijgewerktAt: nu })
+        .where(and(eq(sollicitantDossiers.candidateId, c.id), eq(sollicitantDossiers.stap, "gesprek_gepland"), eq(sollicitantDossiers.intakeRevisie, d.intakeRevisie)))
+        .returning({ id: sollicitantDossiers.id });
+      if (!rij.length) return false;
+      await legVast(c.id, w, "intake", wijzigingen(d.intakeStatus === "niet_gestart" ? null : (d.intake as IntakeV2), intake), tx as unknown as Db);
+      if (twv) await tx.update(candidates).set({ needsTwv: true, updatedAt: nu }).where(eq(candidates.id, c.id));
+      return true;
+    });
+    if (!gedaan) {
       const nuD = await h.dossierVan(c.id);
       if (nuD?.stap === "beoordelen") return res.json({ stap: "beoordelen", al: true });
       throw h.Fout(409, "De intake is intussen aangepast. Laad de laatste stand en rond dan af.", { conflict: true, revisie: nuD?.intakeRevisie ?? null, intake: nuD?.intake ?? null });
     }
-    await legVast(c.id, w, "intake", wijzigingen(d.intakeStatus === "niet_gestart" ? null : (d.intake as IntakeV2), intake));
     const dag = nu.toLocaleDateString("nl-NL", { day: "numeric", month: "short", timeZone: "Europe/Amsterdam" });
     if (intake.id_gezien === "Niet gezien") await h.log(c.id, w, "id_niet_gezien", `ID niet gecontroleerd bij de intake · ${dag}, ${w.voornaam}`);
-    if (intake.werkrecht === "twv_nodig" && !c.needsTwv) {
-      await db.update(candidates).set({ needsTwv: true, updatedAt: nu }).where(eq(candidates.id, c.id));
-      await h.log(c.id, w, "twv", `TWV nodig, vastgelegd bij de intake door ${w.voornaam}`);
-    }
+    if (twv) await h.log(c.id, w, "twv", `TWV nodig, vastgelegd bij de intake door ${w.voornaam}`);
     const open = (intake.acties || []).filter((a) => !a.klaar && a.tekst?.trim());
     if (open.length) await h.log(c.id, w, "acties", `${open.length} open ${open.length === 1 ? "punt" : "punten"} uit de intake: ${open.map((a) => `${a.tekst.trim()}${a.eigenaar ? ` (${a.eigenaar})` : ""}`).join("; ")}`.slice(0, 400));
     await h.log(c.id, w, "intake_afgerond", `Intake afgerond door ${w.voornaam} (formulier versie 2)`);

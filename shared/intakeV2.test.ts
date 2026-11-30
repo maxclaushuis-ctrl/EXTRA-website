@@ -6,7 +6,7 @@ import {
   HOOFDSTUKKEN, SCHUIVEN_V2, PRIORITEITEN, KEUZEFACTOREN, BINDING, isV2, takenVoor, extraTakenVoor, functievragen, kledingTekst, START_HULP, CERTIFICATEN,
   voorbereiding, ervaringsvraag, startIntake, openPunten, rasterTelling3, urenTekst, weekpatroon, patroonKort, samenvattingRegels,
   werkvoorkeuren, werkprofielKaart, plannerskaart, laterInspelen, kpis, beoordelingV2Compleet, valideerBeoordelingV2, wijzigingen,
-  valideerIntakeV2, medewerkerProfiel, checkUitIntakeV2, referentieOpen, keuzes, inzetStatus, gelijk, datumInWoorden, VRAGEN, APP_UITLEG, type IntakeV2, type Voortraject,
+  valideerIntakeV2, medewerkerProfiel, checkUitIntakeV2, referentieOpen, keuzes, inzetStatus, gelijk, datumInWoorden, VRAGEN, APP_UITLEG, samenvoegen, vraagKort, type IntakeV2, type Voortraject,
 } from "./intakeV2";
 import { ONDERDELEN, SCHUIVEN, beoordelingCompleet } from "./sollicitantRegels";
 
@@ -273,6 +273,33 @@ const vol: IntakeV2 = {
   test("status: pas inzetbaar als de medewerker actief is", inzetStatus("onboarding", "actief").code === "inzetbaar");
   test("status: archief", inzetStatus("archief", null).code === "gestopt");
   test("vragen: elk antwoord van de voorbeeldintake heeft een vraagtekst", Object.keys(vol).filter((k) => !["_versie", "bronnen", "bevestigd"].includes(k)).every((k) => !!VRAGEN[k]), Object.keys(vol).filter((k) => !VRAGEN[k]).join(","));
+}
+
+// ─── Samenvoegen: niet verstuurd werk gaat nooit stil verloren (opslaan dichtgezet, 30 nov 2026) ──
+{
+  const basis: IntakeV2 = { _versie: 2, uren: 12, contact: "regelmatig", notities: "Rustig gesprek" };
+  // Op dit apparaat: uren en kanaal aangepast. Elders bewaard: contact en vervoer.
+  const hier: IntakeV2 = { ...basis, uren: 16, kanaal: "whatsapp" };
+  const daar: IntakeV2 = { ...basis, contact: "wanneer_nodig", vervoer: ["Fiets"] };
+  const r = samenvoegen(basis, hier, daar);
+  test("samenvoegen: wat aan één kant veranderde, gaat altijd mee", r.botsingen.length === 0 && r.mijn.uren === 16 && r.mijn.kanaal === "whatsapp" && r.mijn.contact === "wanneer_nodig" && (r.mijn.vervoer || []).join() === "Fiets");
+  test("samenvoegen: zonder botsing zijn beide uitkomsten gelijk", JSON.stringify(r.mijn) === JSON.stringify(r.opgeslagen));
+  const botst = samenvoegen(basis, { ...basis, uren: 16 }, { ...basis, uren: 20 });
+  test("samenvoegen: aan beide kanten anders veranderd is een botsing", botst.botsingen.join() === "uren" && botst.mijn.uren === 16 && botst.opgeslagen.uren === 20);
+  const zelfde = samenvoegen(basis, { ...basis, uren: 16 }, { ...basis, uren: 16 });
+  test("samenvoegen: aan beide kanten hetzelfde (verloren antwoord) is geen botsing", zelfde.botsingen.length === 0 && zelfde.mijn.uren === 16);
+  const gewist = samenvoegen(basis, { _versie: 2, uren: 12, contact: "regelmatig" }, basis);
+  test("samenvoegen: hier gewist blijft gewist", gewist.botsingen.length === 0 && gewist.mijn.notities === undefined && !("notities" in gewist.mijn));
+  const daarGewist = samenvoegen(basis, basis, { _versie: 2, uren: 12, contact: "regelmatig" });
+  test("samenvoegen: elders gewist en hier niet aangeraakt blijft gewist", daarGewist.botsingen.length === 0 && !("notities" in daarGewist.mijn));
+  const onbekend = samenvoegen(null, { _versie: 2, uren: 16, kanaal: "app" }, { _versie: 2, uren: 20, contact: "regelmatig" });
+  test("samenvoegen: basis onbekend: wat verschilt is een botsing, wat aan één kant staat gaat mee", onbekend.botsingen.join() === "contact,kanaal,uren" && onbekend.mijn.kanaal === "app" && onbekend.opgeslagen.contact === "regelmatig");
+  test("samenvoegen: basis onbekend en gelijk: geen botsing", samenvoegen(undefined, basis, { ...basis }).botsingen.length === 0);
+  const bron = samenvoegen({ _versie: 2, bevestigd: { talen: "klopt" } }, { _versie: 2, bevestigd: { talen: "klopt", vervoer: "aangepast" } }, { _versie: 2, bevestigd: { talen: "klopt", reisafstand_km: "klopt" } });
+  test("samenvoegen: bevestigingen per veld samengevoegd", JSON.stringify(bron.mijn.bevestigd) === JSON.stringify({ talen: "klopt", reisafstand_km: "klopt", vervoer: "aangepast" }) && bron.botsingen.length === 0);
+  test("samenvoegen: blijft versie 2", r.mijn._versie === 2 && botst.opgeslagen._versie === 2);
+  test("samenvoegen: lijsten en objecten op inhoud vergeleken", samenvoegen(basis, { ...basis, raster: { Ma: { avond: "ja" } } }, { ...basis, raster: { Ma: { avond: "ja" } } }).botsingen.length === 0);
+  test("vraag kort: bekende vraag en ingekort", vraagKort("uren") === "Hoeveel uur per week zou je het liefst werken?" && vraagKort("referentie").length <= 70 && vraagKort("onbekend_veld") === "onbekend_veld");
 }
 
 console.log(`\n${geslaagd} geslaagd, ${gefaald} gefaald`);
