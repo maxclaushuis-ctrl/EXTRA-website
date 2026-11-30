@@ -17,7 +17,7 @@ import { and, desc, eq, gte, inArray, lte, ne, sql } from "drizzle-orm";
 import { db } from "../db";
 import { storage } from "../storage";
 import {
-  candidates, jobAfspraken, jobGesprekken, sollicitantDossiers, sollicitantGebeurtenissen, users,
+  applications, candidates, jobAfspraken, jobGesprekken, sollicitantDossiers, sollicitantGebeurtenissen, users,
   type Candidate, type SollicitantDossier,
 } from "@shared/schema";
 import {
@@ -252,6 +252,19 @@ async function onboarding() {
   }).sort((a, b) => new Date(b.geaccepteerd).getTime() - new Date(a.geaccepteerd).getTime());
 }
 
+/**
+ * De scores uit het oude sollicitatieformulier: eerst die van de oude sollicitatie (wat het oude dashboard als
+ * softskills, bar, bediening en diner toont), anders wat bij de kandidaat staat. Alleen lezen.
+ */
+async function oudeScoresVan(c: Candidate) {
+  const [a] = await db.select({ softskills: applications.softskillsScore, bar: applications.barScore, bediening: applications.bedieningScore, diner: applications.dinerScore })
+    .from(applications).where(eq(applications.candidateId, c.id)).orderBy(desc(applications.id)).limit(1);
+  return oudeScores({
+    softSkillsScore: a?.softskills ?? c.softSkillsScore, serviceScore: a?.bediening ?? c.serviceScore,
+    barScore: a?.bar ?? c.barScore, dinerScore: a?.diner ?? c.dinerScore,
+  });
+}
+
 async function archief() {
   const dossiers = await db.select().from(sollicitantDossiers).where(eq(sollicitantDossiers.stap, "archief"));
   const metDossier = new Set((await db.select({ id: sollicitantDossiers.candidateId }).from(sollicitantDossiers)).map((r) => r.id));
@@ -330,7 +343,7 @@ async function kaart(id: number) {
     nieuweFlow: viaNieuweFlow(d),
     onboardingStand: (d?.stap || stapZonderDossier(c)) === "onboarding" ? (await standenVan([c.id])).get(c.id) || null : null,
     // Scores uit het oude sollicitatieformulier, alleen lezen (besluit Max, 30 nov 2026).
-    oudeScores: oudeScores(c),
+    oudeScores: await oudeScoresVan(c),
     // De taal van het gesprek met Job: het intakeformulier begint dan in dezelfde taal (Engels formulier, 30 nov 2026).
     job: g ? { velden: g.velden, twijfels: g.twijfels, status: g.status, taal: g.taal } : null,
     tijdlijn,
