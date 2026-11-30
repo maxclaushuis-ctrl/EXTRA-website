@@ -98,7 +98,13 @@ export const PATROON = [{ code: "vast", label: "Meestal een vast patroon" }, { c
 export const AANKONDIGING = [{ code: "dag", label: "Een dag van tevoren is prima" }, { code: "paar_dagen", label: "Een paar dagen" }, { code: "week", label: "Een week" }, { code: "langer", label: "Langer dan een week" }, { code: "geen_voorkeur", label: "Geen voorkeur" }] as const;
 export const LASTMINUTE = [{ code: "ja", label: "Ja, bel maar" }, { code: "soms", label: "Soms" }, { code: "nee", label: "Liever niet" }] as const;
 
-export const APP_UITLEG = ["Diensten bekijken en reageren", "Beschikbaarheid bijhouden", "Contact en afmelden", "Uitbetaling en Jixbee", "EXTRAATJE"];
+/**
+ * Ingekort op 30 november 2026 (besluit Max): de kandidaten zijn al voorgekwalificeerd door Job. Uit het formulier zijn
+ * de zekerheid en onderbouwing van het werkprofiel, "Hoe ver van tevoren hoor je het liefst wanneer je werkt?", de vragen
+ * over dagbetaling en EXTRAATJE en de twee vinkjes daarover. De velden, lijsten en vraagteksten hieronder blijven bestaan:
+ * eerdere gesprekken houden hun antwoorden en de kaarten laten ze zien waar ze ingevuld zijn.
+ */
+export const APP_UITLEG = ["Diensten bekijken en reageren", "Beschikbaarheid bijhouden", "Contact en afmelden"];
 export const UITBETALING = [{ code: "dagbetaling", label: "Dagbetaling" }, { code: "maandelijks", label: "Maandelijks is prima" }, { code: "geen_voorkeur", label: "Nog geen voorkeur" }] as const;
 export const EXTRAATJE = [{ code: "ja", label: "Ja" }, { code: "misschien", label: "Misschien" }, { code: "nee", label: "Nee" }] as const;
 
@@ -595,7 +601,8 @@ export interface WerkprofielKaart { kleuren: DiscLetter[]; titel: string; status
 export function werkprofielKaart(i: IntakeV2): WerkprofielKaart {
   const p = i.werkprofiel || {};
   const kleuren = (p.kleuren || []).filter((k) => !!DISC[k]).slice(0, 2);
-  const status = p.status || (kleuren.length ? "voorlopig" : null);
+  // De status wordt niet meer gevraagd: alleen wat in een eerder gesprek is vastgelegd, telt.
+  const status = p.status || null;
   const titel = status === "onvoldoende" ? "Onvoldoende informatie" : kleuren.length ? kleuren.map((k) => KLEUR_WERK[k].label).join(" · ") : status === "gemengd" ? "Gemengd" : "Nog niet vastgesteld";
   return { kleuren: status === "onvoldoende" ? [] : kleuren, titel, status, statusLabel: status ? label(PROFIEL_STATUS, status) : "", onderbouwing: (p.onderbouwing || "").trim() };
 }

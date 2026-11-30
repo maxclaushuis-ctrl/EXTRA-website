@@ -33,7 +33,7 @@ export function KpiRijV2({ intake, f, cvUitleg, voornaam }: { intake: IntakeV2; 
           <label>{x.label.toUpperCase()}</label>
           <strong>{x.kleuren?.map((l) => <span key={l} title={KLEUR_WERK[l].label} style={{ width: 12, height: 12, borderRadius: 6, background: DISC[l].kleur, display: "inline-block", flex: "none" }} />)}{x.hoofd}</strong>
           {x.label === "Werkprofiel"
-            ? <small>{wp.status ? `${wp.statusLabel} · ` : ""}<button className="sv-knop sv-knop-link" style={{ fontSize: 12.5, height: "auto" }} onClick={() => setOpen(true)}>Bekijk onderbouwing</button></small>
+            ? <small>{wp.status ? `${wp.statusLabel} · ` : ""}<button className="sv-knop sv-knop-link" style={{ fontSize: 12.5, height: "auto" }} onClick={() => setOpen(true)}>{wp.onderbouwing ? "Bekijk onderbouwing" : "Bekijk voorkeuren"}</button></small>
             : <small>{x.sub}</small>}
         </Kaartje>
       ))}
@@ -54,8 +54,8 @@ function WerkprofielUitleg({ intake, voornaam }: { intake: IntakeV2; voornaam: s
     <p className="sv-sub" style={{ marginBottom: 12 }}>Een samenvatting van wat {voornaam} zelf zei over werken. Geen test en geen selectiecriterium. De kleuren koos de interviewer; ze zijn niet uitgerekend.</p>
     <dl className="sv-gegevens" style={{ marginBottom: 14 }}>
       <dt>Kleuren</dt><dd>{wp.kleuren.length ? wp.kleuren.map((l) => <span key={l} style={{ display: "inline-flex", alignItems: "center", gap: 6, marginRight: 12 }}><i style={{ width: 10, height: 10, borderRadius: 5, background: DISC[l].kleur, display: "inline-block" }} />{KLEUR_WERK[l].label}</span>) : wp.titel}</dd>
-      <dt>Status</dt><dd>{wp.statusLabel || "Niet vastgesteld"}</dd>
-      <dt>Onderbouwing</dt><dd>{wp.onderbouwing || "Geen onderbouwing ingevuld"}</dd>
+      {wp.statusLabel && <><dt>Status</dt><dd>{wp.statusLabel}</dd></>}
+      {wp.onderbouwing && <><dt>Onderbouwing</dt><dd>{wp.onderbouwing}</dd></>}
     </dl>
     <p className="sv-lbl">UITGESPROKEN VOORKEUREN, MET HET ANTWOORD WAAR HET UIT KOMT</p>
     {v.length ? <dl className="sv-gegevens">{v.map((x) => <Fragment key={x.tekst}><dt style={{ maxWidth: 240 }}>{x.bron}</dt><dd>{x.tekst}</dd></Fragment>)}</dl> : <p className="sv-grijs">Geen voorkeuren vastgelegd.</p>}
@@ -285,7 +285,7 @@ export function IntakeSamenvattingV2({ intake: i, voornaam, kandidaatId }: { int
       ...weekpatroon(i).map((d) => [d.dag, d.tekst] as [string, ReactNode]),
       ["Patroon", of(lbl(PATROON, i.patroon))],
       ["Kan beginnen", i.startdatum ? datumInWoorden(i.startdatum) : "Nog niet bekend"],
-      ["Hoort het liefst", of(lbl(AANKONDIGING, i.aankondiging), "Niet besproken")],
+      ...(i.aankondiging ? [["Hoort het liefst", lbl(AANKONDIGING, i.aankondiging)] as [string, ReactNode]] : []),
       ["Lastminute", of(lbl(LASTMINUTE, i.lastminute), "Niet besproken")],
       ["Besproken op", i.beschikbaarheid_bevestigd_op ? datumInWoorden(i.beschikbaarheid_bevestigd_op) : "Niet vastgelegd"],
     ]],
@@ -293,8 +293,8 @@ export function IntakeSamenvattingV2({ intake: i, voornaam, kandidaatId }: { int
       ["Samenvatting", i.samenvatting === "klopt" ? "Klopt volgens de kandidaat" : i.samenvatting === "aangepast" ? `Aangepast: ${i.samenvatting_correctie || "zonder toelichting"}` : i.samenvatting === "niet_bevestigd" ? "Nog niet bevestigd" : "Niet voorgelegd"],
       ...(samenvattingRegels(i, voornaam).map((t, n) => [n === 0 ? "Voorgelezen" : "", t] as [string, ReactNode])),
       ["App uitgelegd", lijst(i.app_uitleg)],
-      ["Uitbetaling", of(lbl(UITBETALING, i.uitbetaling), "Nog niet besproken")],
-      ["EXTRAATJE", of(lbl(EXTRAATJE, i.extraatje), "Nog niet besproken")],
+      ...(i.uitbetaling ? [["Uitbetaling", lbl(UITBETALING, i.uitbetaling)] as [string, ReactNode]] : []),
+      ...(i.extraatje ? [["EXTRAATJE", lbl(EXTRAATJE, i.extraatje)] as [string, ReactNode]] : []),
       ["Referentie", !r ? "Niet besproken" : r.geen ? "Geen geschikte referentie" : r.later ? "Levert later aan" : `${[r.naam, r.relatie].filter(Boolean).join(", ") || "Naam niet ingevuld"} · ${r.toestemming === true ? "mag benaderd worden" : r.toestemming === false ? "geen toestemming om te bellen" : "toestemming niet vastgelegd"}`],
       ["Vraag van de kandidaat", of(i.vragen, "Geen")],
       ...(i.notities?.trim() ? [["Notities", i.notities] as [string, ReactNode]] : []),

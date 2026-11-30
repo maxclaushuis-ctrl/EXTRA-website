@@ -54,6 +54,7 @@
     "kandidaatmatch:test": "tsx shared/kandidaatMatch.test.ts && tsx shared/cvAfschermen.test.ts && tsx shared/cvVragen.test.ts && tsx server/job/__tests__/cvAnalyse.test.ts",
     "sollicitant:test": "tsx shared/sollicitant.test.ts",
     "intake:test": "tsx shared/intakeV2.test.ts",
+    "foto:test": "tsx shared/fotoUitsnede.test.ts",
     "onboardingdoorzetten:test": "tsx shared/onboardingDoorzetten.test.ts",
     "intake:ketentest": "tsx scripts/intake-ketentest.ts",
     "kpi:test": "tsx shared/kpiJob.test.ts",

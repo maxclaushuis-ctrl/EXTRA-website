@@ -12,9 +12,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { BRANCHE, DAGDELEN, DAGEN, DAGEN_KORT, DISC, type Cel, type DiscLetter, type Raster } from "@shared/sollicitantRegels";
 import {
-  AANKONDIGING, APP_UITLEG, BINDING, CONTACT, ERVARING_DUUR, EXTRAATJE, HOOFDSTUKKEN, KANALEN, KEUZEFACTOREN, KLEDING, KLEUR_WERK,
-  CERTIFICATEN, LAAT_THUIS, LASTMINUTE, LOCATIES, MAX_KEUZES, PATROON, PRIORITEITEN, PROFIEL_STATUS, SAMENWERKEN, START_HULP, TAAKNIVEAUS,
-  TAALNIVEAUS, TALEN_MEER, TALEN_VAST, UITBETALING, VERVOER, WERKRECHT,
+  APP_UITLEG, BINDING, CONTACT, ERVARING_DUUR, HOOFDSTUKKEN, KANALEN, KEUZEFACTOREN, KLEDING, KLEUR_WERK,
+  CERTIFICATEN, LAAT_THUIS, LASTMINUTE, LOCATIES, MAX_KEUZES, PATROON, PRIORITEITEN, SAMENWERKEN, START_HULP, TAAKNIVEAUS,
+  TAALNIVEAUS, TALEN_MEER, TALEN_VAST, VERVOER, WERKRECHT,
   datumInWoorden, ervaringsvraag, extraTakenVoor, functievragen, gelijk, isV2, kledingTekst, openPunten, rasterTelling3, samenvattingRegels, startIntake,
   takenVoor, voorbereiding, werkvoorkeuren,
   type Actie, type Bron, type FunctieCtx, type Hoofdstuk, type IntakeV2, type TaalAntwoord, type Voorbereiding,
@@ -660,7 +660,8 @@ function Werkvoorkeuren({ i, zet, voornaam }: Deel) {
   const kleuren = wp.kleuren || [];
   const voorkeuren = werkvoorkeuren(i);
   const zetWp = (patch: Partial<NonNullable<IntakeV2["werkprofiel"]>>) => zet({ werkprofiel: { ...wp, ...patch } });
-  const wissel = (l: DiscLetter) => zetWp({ kleuren: kleuren.includes(l) ? kleuren.filter((x) => x !== l) : kleuren.length < 2 ? [...kleuren, l] : kleuren, status: wp.status || "voorlopig" });
+  // De zekerheid wordt niet meer gevraagd. Stond er uit een eerder moment "onvoldoende informatie", dan vervalt dat zodra de interviewer nu wel een kleur kiest.
+  const wissel = (l: DiscLetter) => zetWp({ kleuren: kleuren.includes(l) ? kleuren.filter((x) => x !== l) : kleuren.length < 2 ? [...kleuren, l] : kleuren, ...(wp.status === "onvoldoende" ? { status: undefined } : {}) });
   return <>
     <Vraag nr={1} tekst="Wat helpt jou om op een nieuwe plek lekker te starten?" hint="Tik aan wat je hoort. Wie duidelijke uitleg fijn vindt, is daarmee niet minder zelfstandig.">
       <Chips opties={[...START_HULP, ...(i.start_hulp || []).filter((x) => !START_HULP.includes(x))]} waarde={i.start_hulp || []} zet={(w) => zet({ start_hulp: w })} />
@@ -688,10 +689,6 @@ function Werkvoorkeuren({ i, zet, voornaam }: Deel) {
           return <button key={l} aria-pressed={aan} className={aan ? "aan" : ""} disabled={!aan && kleuren.length >= 2} onClick={() => wissel(l)}><i style={{ background: DISC[l].kleur }} aria-hidden /><span><b>{KLEUR_WERK[l].label}</b><small>{KLEUR_WERK[l].herken}</small></span></button>;
         })}
       </div>
-      <p className="i2-lbl" style={{ marginTop: 16 }}>HOE ZEKER IS DIT?</p>
-      <Keuze naam="Status werkprofiel" opties={PROFIEL_STATUS} waarde={wp.status} zet={(w) => zetWp({ status: w || undefined })} />
-      {wp.status && <p className="i2-klein">{PROFIEL_STATUS.find((s) => s.code === wp.status)?.uitleg}. Vraag gerust: herken je jezelf hierin?</p>}
-      <Tekst label="Waar baseer je dit op?" waarde={wp.onderbouwing} zet={(t) => zetWp({ onderbouwing: t })} plek="Bijvoorbeeld: vertelt vooral over collega's en vaste hotels" />
     </section>
   </>;
 }
@@ -832,9 +829,7 @@ function Beschikbaarheid({ i, zet, vb }: Deel) {
       <Keuze naam="Patroon" opties={PATROON} waarde={i.patroon} zet={(w) => zet({ patroon: w })} />
       {i.patroon === "wisselend" && <p className="i2-klein">Het weekpatroon hierboven is dan een indicatie. De echte data geeft de medewerker door in de app.</p>}
     </Vraag>
-    <Vraag nr={4} tekst="Hoe ver van tevoren hoor je het liefst wanneer je werkt?" optie>
-      <Keuze naam="Aankondiging" opties={AANKONDIGING} waarde={i.aankondiging} zet={(w) => zet({ aankondiging: w })} />
-      <p className="i2-lbl" style={{ marginTop: 14 }}>MOGEN WE JE BELLEN ALS ER OP HET LAATSTE MOMENT IEMAND UITVALT?</p>
+    <Vraag nr={4} tekst="Mogen we je bellen als er op het laatste moment iemand uitvalt?" optie>
       <Keuze naam="Lastminute" opties={LASTMINUTE} waarde={i.lastminute} zet={(w) => zet({ lastminute: w })} />
     </Vraag>
     <Vraag nr={5} tekst="Vanaf wanneer kun je beginnen?" optie>
@@ -874,13 +869,7 @@ function Afronden({ i, zet, voornaam }: Deel) {
     <Vraag nr={2} tekst="Leg de app uit" hint="Vink af wat je hebt laten zien.">
       <div className="i2-vinkjes">{APP_UITLEG.map((a) => <label key={a}><input type="checkbox" checked={uitleg.includes(a)} onChange={(e) => zet({ app_uitleg: e.target.checked ? [...uitleg, a] : uitleg.filter((x) => x !== a) })} /> {a}</label>)}</div>
     </Vraag>
-    <Vraag nr={3} tekst="Zou je gebruik willen maken van dagbetaling, of vind je maandelijkse uitbetaling prima?" hint="Na de uitleg over uitbetaling en Jixbee. Niet besproken blijft open.">
-      <Keuze naam="Uitbetaling" opties={UITBETALING} waarde={i.uitbetaling} zet={(w) => zet({ uitbetaling: w })} />
-    </Vraag>
-    <Vraag nr={4} tekst="Lijkt het je leuk om op deze manier voor extra's te sparen?" hint="Na de uitleg over EXTRAATJE. Niet besproken blijft open.">
-      <Keuze naam="EXTRAATJE" opties={EXTRAATJE} waarde={i.extraatje} zet={(w) => zet({ extraatje: w })} />
-    </Vraag>
-    <Vraag nr={5} tekst="Wie kan iets vertellen over hoe jij werkt, en mogen we die persoon benaderen?">
+    <Vraag nr={3} tekst="Wie kan iets vertellen over hoe jij werkt, en mogen we die persoon benaderen?">
       <div className="i2-chips" role="radiogroup" aria-label="Referentie">
         <button role="radio" aria-checked={soort === "nu" && !!i.referentie} className={soort === "nu" && i.referentie ? "aan rond" : "rond"} onClick={() => zetRef({ geen: false, later: false })}><i aria-hidden />Referentie opgeven</button>
         <button role="radio" aria-checked={soort === "later"} className={soort === "later" ? "aan rond" : "rond"} onClick={() => zet({ referentie: { later: true } })}><i aria-hidden />Levert later aan</button>
@@ -899,7 +888,7 @@ function Afronden({ i, zet, voornaam }: Deel) {
       {soort === "later" && <p className="i2-klein">De referentie blijft open staan bij de controles tot de kandidaat hem aanlevert.</p>}
       {soort === "geen" && <p className="i2-klein">Dit gaat met de reden mee naar de referentiecheck. Een collega kan daar alsnog een referentie invullen.</p>}
     </Vraag>
-    <Vraag nr={6} tekst="Wat wil je verder nog weten over werken via EXTRA?">
+    <Vraag nr={4} tekst="Wat wil je verder nog weten over werken via EXTRA?">
       <Tekst label="Vraag van de kandidaat" waarde={i.vragen} zet={(t) => zet({ vragen: t })} />
     </Vraag>
     <div className="i2-slot">

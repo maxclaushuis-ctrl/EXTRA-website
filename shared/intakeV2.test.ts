@@ -6,7 +6,7 @@ import {
   HOOFDSTUKKEN, SCHUIVEN_V2, PRIORITEITEN, KEUZEFACTOREN, BINDING, isV2, takenVoor, extraTakenVoor, functievragen, kledingTekst, START_HULP, CERTIFICATEN,
   voorbereiding, ervaringsvraag, startIntake, openPunten, rasterTelling3, urenTekst, weekpatroon, patroonKort, samenvattingRegels,
   werkvoorkeuren, werkprofielKaart, plannerskaart, laterInspelen, kpis, beoordelingV2Compleet, valideerBeoordelingV2, wijzigingen,
-  valideerIntakeV2, medewerkerProfiel, checkUitIntakeV2, referentieOpen, keuzes, inzetStatus, gelijk, datumInWoorden, VRAGEN, type IntakeV2, type Voortraject,
+  valideerIntakeV2, medewerkerProfiel, checkUitIntakeV2, referentieOpen, keuzes, inzetStatus, gelijk, datumInWoorden, VRAGEN, APP_UITLEG, type IntakeV2, type Voortraject,
 } from "./intakeV2";
 import { ONDERDELEN, SCHUIVEN, beoordelingCompleet } from "./sollicitantRegels";
 
@@ -159,6 +159,15 @@ const vol: IntakeV2 = {
   const k = werkprofielKaart(vol);
   test("werkprofiel: gekozen kleuren met status", k.titel === "Sociaal · Stabiel" && k.statusLabel === "Voorlopig");
   test("werkprofiel: hoogstens twee kleuren", werkprofielKaart({ _versie: 2, werkprofiel: { kleuren: ["D", "I", "S"] } }).kleuren.length === 2);
+  // Ingekort (besluit Max, 30 nov 2026): de zekerheid van het werkprofiel wordt niet meer gevraagd.
+  const zonderStatus = werkprofielKaart({ _versie: 2, werkprofiel: { kleuren: ["I", "S"] } });
+  test("werkprofiel: kleuren zonder status krijgen niet vanzelf Voorlopig", zonderStatus.status === null && zonderStatus.statusLabel === "" && zonderStatus.titel === "Sociaal · Stabiel" && zonderStatus.kleuren.length === 2);
+  test("werkprofiel: een status uit een eerder gesprek blijft staan", k.status === "voorlopig" && k.statusLabel === "Voorlopig" && k.onderbouwing.startsWith("Vertelt vooral"));
+  test("werkprofiel: de tegel noemt zonder status alleen de samenvatting", kpis({ _versie: 2, werkprofiel: { kleuren: ["I"] } }, hk, null)[1].sub === "Samenvatting van voorkeuren, geen test");
+  test("app-uitleg: de vinkjes voor Jixbee en EXTRAATJE zijn weg", APP_UITLEG.length === 3 && !APP_UITLEG.some((x) => /jixbee|extraatje/i.test(x)));
+  test("eerdere gesprekken: de weggehaalde antwoorden blijven in het profiel", medewerkerProfiel(vol, hk, "Fleur").inzet.aankondiging === "paar_dagen" && medewerkerProfiel(vol, hk, "Fleur").uitbetaling === "dagbetaling" && medewerkerProfiel(vol, hk, "Fleur").extraatje === "ja");
+  test("eerdere gesprekken: de vraagteksten staan nog in de historie", !!VRAGEN.aankondiging && !!VRAGEN.uitbetaling && !!VRAGEN.extraatje && !!VRAGEN.werkprofiel && !!VRAGEN.lastminute);
+  test("lastminute telt nog mee voor de planner", plannerskaart({ _versie: 2, lastminute: "ja" }).doen.some((x) => /lastminute/i.test(x)) && plannerskaart({ _versie: 2, lastminute: "nee" }).lieverNiet.includes("Lastminutediensten"));
   test("werkprofiel: onvoldoende informatie toont geen kleur", werkprofielKaart({ _versie: 2, werkprofiel: { kleuren: ["D"], status: "onvoldoende" } }).kleuren.length === 0);
   test("werkprofiel: geen percentages in de uitvoer", !/%|\d{2,}/.test(JSON.stringify(k)));
   const v = werkvoorkeuren(vol);

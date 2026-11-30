@@ -10,6 +10,7 @@ import {
 } from "@shared/sollicitantRegels";
 import type { KaartData } from "./Kaart";
 import { Dialoog, Knop, api, melding, useData } from "./gedeeld";
+import { fotoUitsnede, grootsteGezicht, naarToe, videoPlek, type Uitsnede } from "@shared/fotoUitsnede";
 
 const DIENSTEN: Record<string, string> = { "1-2": "1 tot 2 diensten per week", "3-4": "3 tot 4 diensten per week", "5+": "5 of meer diensten per week" };
 /** Wat Job al wist, of anders wat de kandidaat bij de aanmelding opgaf. */
@@ -367,19 +368,35 @@ function Referentie({ waarde, zet }: { waarde: NonNullable<Intake["referentie"]>
   </>;
 }
 
-// ─── Foto (D5): camera, uitknippen op de iPad zelf, branchekleur ────────────
+// ─── Foto (D5): camera, gezicht zoeken en uitknippen op de iPad zelf, branchekleur ────────────
 
 const MP = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
 const MODEL = "https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/latest/selfie_segmenter.tflite";
+/** Het model dat het gezicht zoekt (BlazeFace, voor gezichten dichtbij). Draait net als het uitknippen op het apparaat zelf. */
+const GEZICHT_MODEL = "https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/latest/blaze_face_short_range.tflite";
 const MAAT = 480;
+/** Zo vaak zoekt het apparaat het gezicht in het live beeld. */
+const ZOEK_MS = 160;
+/** Zo veel keer achter elkaar geen gezicht voordat het beeld terugzoomt: één gemiste keer is nog niets. */
+const GEMIST_MAX = 5;
 // eslint-disable-next-line @typescript-eslint/no-implied-eval
 const laadModule = new Function("u", "return import(u)") as (u: string) => Promise<any>;
+let visie: Promise<{ vision: any; fileset: any }> | null = null;
+function haalVisie() {
+  if (!visie) {
+    visie = (async () => {
+      const vision = await laadModule(`${MP}/vision_bundle.mjs`);
+      return { vision, fileset: await vision.FilesetResolver.forVisionTasks(`${MP}/wasm`) };
+    })();
+    visie.catch(() => { visie = null; });
+  }
+  return visie;
+}
 let segmenter: Promise<any> | null = null;
 function haalSegmenter() {
   if (!segmenter) {
     segmenter = (async () => {
-      const vision = await laadModule(`${MP}/vision_bundle.mjs`);
-      const fileset = await vision.FilesetResolver.forVisionTasks(`${MP}/wasm`);
+      const { vision, fileset } = await haalVisie();
       return vision.ImageSegmenter.createFromOptions(fileset, {
         baseOptions: { modelAssetPath: MODEL }, runningMode: "IMAGE", outputCategoryMask: false, outputConfidenceMasks: true,
       });
@@ -387,6 +404,17 @@ function haalSegmenter() {
     segmenter.catch(() => { segmenter = null; });
   }
   return segmenter;
+}
+let gezichtzoeker: Promise<any> | null = null;
+function haalGezichtzoeker() {
+  if (!gezichtzoeker) {
+    gezichtzoeker = (async () => {
+      const { vision, fileset } = await haalVisie();
+      return vision.FaceDetector.createFromOptions(fileset, { baseOptions: { modelAssetPath: GEZICHT_MODEL }, runningMode: "VIDEO" });
+    })();
+    gezichtzoeker.catch(() => { gezichtzoeker = null; });
+  }
+  return gezichtzoeker;
 }
 
 /** Zet de persoon op de branchekleur. Lukt het uitknippen niet, dan de foto zelf in de cirkel. */
@@ -425,29 +453,67 @@ export function FotoMaker({ id, kleur, branche, klaar, zetKlaar, bestaand }: { i
   const [fase, setFase] = useState<"camera" | "genomen" | "bezig" | "klaar" | "overgeslagen" | "geencamera">(bestaand ? "klaar" : "camera");
   const [resultaat, setResultaat] = useState<string | null>(bestaand);
   const [melding2, setMelding2] = useState("");
+  /** Het gezicht in het live beeld: nog aan het zoeken, gevonden, niet gevonden, of zoeken lukt niet (model niet geladen). */
+  const [gezicht, setGezicht] = useState<"zoekt" | "ja" | "nee" | "uit">("zoekt");
   const video = useRef<HTMLVideoElement>(null);
   const doek = useRef<HTMLCanvasElement>(null);
   const stroom = useRef<MediaStream | null>(null);
+  /** De uitsnede die nu in de cirkel staat. De foto neemt precies dit vierkant. */
+  const uitsnede = useRef<Uitsnede | null>(null);
 
   useEffect(() => {
     if (fase !== "camera") return;
-    let weg = false;
+    let weg = false, beeld = 0, zoeker: any = null, laatst = 0, gemist = 0, stand = "zoekt";
+    let doel: Uitsnede | null = null;
+    uitsnede.current = null;
+    const meld = (g: "zoekt" | "ja" | "nee" | "uit") => { if (g !== stand && !weg) { stand = g; setGezicht(g); } };
+    setGezicht("zoekt");
     haalSegmenter().catch(() => {});
-    navigator.mediaDevices?.getUserMedia({ video: { facingMode: "user", width: { ideal: 960 }, height: { ideal: 960 } }, audio: false })
+    haalGezichtzoeker().then((z) => { if (!weg) zoeker = z; }).catch((e: any) => { console.warn("[Foto] gezicht zoeken lukt niet:", e?.message || e); meld("uit"); });
+    // Een ruimer beeld dan de foto zelf, zodat een uitsnede rond het gezicht scherp blijft.
+    navigator.mediaDevices?.getUserMedia({ video: { facingMode: "user", width: { ideal: 1920 }, height: { ideal: 1440 } }, audio: false })
       .then((s) => { if (weg) { s.getTracks().forEach((t) => t.stop()); return; } stroom.current = s; if (video.current) { video.current.srcObject = s; video.current.play().catch(() => {}); } })
       .catch(() => !weg && setFase("geencamera"));
     if (!navigator.mediaDevices?.getUserMedia) setFase("geencamera");
-    return () => { weg = true; stroom.current?.getTracks().forEach((t) => t.stop()); stroom.current = null; };
+    // Elk beeldje: zoek af en toe het gezicht en schuif het live beeld rustig naar het vierkant daaromheen.
+    const stap = (t: number) => {
+      if (weg) return;
+      beeld = requestAnimationFrame(stap);
+      const v = video.current;
+      if (!v || !v.videoWidth || !v.videoHeight) return;
+      const vb = v.videoWidth, vh = v.videoHeight;
+      if (zoeker && v.readyState >= 2 && t - laatst >= ZOEK_MS) {
+        laatst = t;
+        try {
+          const gevonden = (zoeker.detectForVideo(v, t)?.detections || []) as { boundingBox?: { originX: number; originY: number; width: number; height: number } }[];
+          const g = grootsteGezicht(gevonden.map((d) => (d.boundingBox ? { x: d.boundingBox.originX, y: d.boundingBox.originY, b: d.boundingBox.width, h: d.boundingBox.height } : null)));
+          if (g) { gemist = 0; doel = fotoUitsnede(g, vb, vh); meld("ja"); }
+          else if (++gemist >= GEMIST_MAX) { doel = null; meld("nee"); }
+        } catch (e: any) {
+          console.warn("[Foto] gezicht zoeken gestopt:", e?.message || e);
+          zoeker = null; doel = null; meld("uit");
+        }
+      }
+      const naar = doel || fotoUitsnede(null, vb, vh);
+      const nu = uitsnede.current ? naarToe(uitsnede.current, naar, 0.2) : naar;
+      uitsnede.current = nu;
+      const plek = videoPlek(nu, vb, vh, v.parentElement?.clientWidth || 240);
+      v.style.position = "absolute"; v.style.maxWidth = "none"; v.style.objectFit = "fill";
+      v.style.width = `${plek.breedte}px`; v.style.height = `${plek.hoogte}px`; v.style.left = `${plek.links}px`; v.style.top = `${plek.boven}px`;
+    };
+    beeld = requestAnimationFrame(stap);
+    return () => { weg = true; cancelAnimationFrame(beeld); stroom.current?.getTracks().forEach((t) => t.stop()); stroom.current = null; };
   }, [fase]);
 
   function maak() {
     const v = video.current, c = doek.current;
     if (!v || !c || !v.videoWidth) return;
-    const z = Math.min(v.videoWidth, v.videoHeight);
+    // Precies het vierkant dat nu in de cirkel staat; zonder gezicht is dat het midden van het beeld.
+    const u = uitsnede.current || fotoUitsnede(null, v.videoWidth, v.videoHeight);
     c.width = MAAT; c.height = MAAT;
     const ctx = c.getContext("2d")!;
     ctx.save(); ctx.translate(MAAT, 0); ctx.scale(-1, 1);
-    ctx.drawImage(v, (v.videoWidth - z) / 2, (v.videoHeight - z) / 2, z, z, 0, 0, MAAT, MAAT);
+    ctx.drawImage(v, u.x, u.y, u.z, u.z, 0, 0, MAAT, MAAT);
     ctx.restore();
     setFase("genomen");
   }
@@ -486,9 +552,11 @@ export function FotoMaker({ id, kleur, branche, klaar, zetKlaar, bestaand }: { i
         {fase === "overgeslagen" && <><p>Geen foto. Je kunt de intake afronden.</p><button className="iv-knopje" onClick={() => setFase("camera")}>Toch een foto maken</button></>}
         {fase === "geencamera" && <><p>De camera is niet beschikbaar. Geef de browser toestemming voor de camera, of sla de foto over.</p><button className="iv-knopje" onClick={() => setFase("camera")}>Opnieuw proberen</button><button className="iv-knopje" onClick={overslaan}>Foto overslaan</button></>}
         {melding2 && <p className="iv-hint">{melding2}</p>}
+        {fase === "camera" && gezicht === "nee" && <p className="iv-hint" role="status" style={{ flexBasis: "100%" }}>Geen gezicht gevonden. Ga recht voor de iPad zitten. Een foto maken kan ook zo.</p>}
+        {fase === "camera" && gezicht === "uit" && <p className="iv-hint" role="status" style={{ flexBasis: "100%" }}>Inzoomen op het gezicht lukt nu niet (geen verbinding met het model). Een foto maken kan wel.</p>}
         {!klaar && fase !== "camera" && fase !== "genomen" && fase !== "bezig" && null}
       </div>
-      <p className="iv-hint" style={{ marginTop: 12 }}>Na Gebruik foto haalt de iPad zelf de achtergrond weg en zet de sollicitant op de kleur van de branche ({branche}). Er gaat niets naar een externe dienst.</p>
+      <p className="iv-hint" style={{ marginTop: 12 }}>De iPad zoekt zelf het gezicht en zoomt erop in: wat je in de cirkel ziet, komt op de foto. Na Gebruik foto haalt de iPad zelf de achtergrond weg en zet de sollicitant op de kleur van de branche ({branche}). De foto gaat niet naar een externe dienst.</p>
     </div>
   );
 }
@@ -566,7 +634,7 @@ textarea.iv-invoer{min-height:100px}
 .iv-legenda span{display:inline-flex;align-items:center;gap:6px}.iv-legenda i{width:16px;height:16px;border-radius:4px;background:#F1EEE8;border:1px solid #E4E0D8}
 .iv-legenda i.ja{background:#4F7A3A}.iv-legenda i.nee{background:#C8553D}
 .iv-foto{display:flex;flex-direction:column;align-items:center;text-align:center}
-.iv-cirkel{position:relative;width:240px;height:240px;border-radius:50%;overflow:hidden}
+.iv-cirkel{position:relative;width:240px;height:240px;border-radius:50%;overflow:hidden;isolation:isolate}
 .iv-cirkel video,.iv-cirkel canvas,.iv-cirkel img{width:100%;height:100%;object-fit:cover}
 .iv-badge{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);background:rgba(0,0,0,.6);color:#fff;font-size:12px;font-weight:700;padding:3px 10px;border-radius:99px}
 .iv-badge.live{color:#fff}.iv-badge.live::first-letter{color:#FF4D4D}
