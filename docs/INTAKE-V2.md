@@ -241,26 +241,72 @@ niet. Intakes van versie 2 toont de oude code dan niet goed; zet daarom liever d
 schakelaar uit dan de code terug. `migrations/manual/0034_intake_v2/down.sql` is
 niet nodig en staat uitgeschakeld.
 
-## Besluiten voor Max
+## Besluiten (Max, 11 november 2026)
 
-1. **Onderbouwing verplicht?** Nu kun je pas door naar de controles of naar
-   Twijfel als de drie schuiven en de onderbouwing zijn ingevuld.
-2. **Medewerker aanmaken: knop of vanzelf?** Nu een knop in Onboarding. Vanzelf
-   bij accepteren kan ook.
-3. **Wanneer is iemand inzetbaar?** Nu: als de medewerker op actief staat. Is dat
-   de regel, of hoort er iets bij (contract getekend, eerste dienst gepland)?
-4. **Planbord.** De knop stuurt niets naar Planbord, net als de bestaande route
-   zonder webhook. Moet het profiel daar later heen?
-5. **Antwoordkeuzes bij "Wat helpt jou om lekker te starten?"** Vijf hulpkeuzes
-   die ik heb voorgesteld (uitleg vooraf, meelopen, vast aanspreekpunt, zelf
-   rondkijken, meteen aan de slag). Aanpassen kan in `START_HULP`.
-6. **Werkkleding per functie.** Alleen bij bediening (wit hemd, zwarte pantalon,
-   zwarte schoenen, uit versie 1) en logistiek (veiligheidsschoenen). Klopt dat,
-   en wat geldt voor housekeeping en keuken?
-7. **Certificaten.** Vrije invoer met datum. Wil je een vaste lijst?
-8. **Later op inspelen.** De opvolgmomenten (bijvoorbeeld na vier weken de uren
-   nalopen) zijn een voorstel. Wil je ze zo, en moeten ze later taken worden?
-9. **Bewaartermijn.** De historie per antwoord volgt nu het dossier. Bij de
-   AVG-opschoning moet `intake_antwoorden` meegenomen worden.
-10. **Events en logistiek.** De basis en de functievragen zijn er; taken komen
-    uit het functiemodel. Loop de taken per functie na met iemand van de vloer.
+Versie 2 is akkoord. Hij wordt de standaard via de schakelaar (`INTAKE_V2=1` in
+productie), zonder codewijziging; versie 1 blijft in de code zodat terug altijd kan.
+
+| Nr | Onderwerp | Besluit | Stand |
+| --- | --- | --- | --- |
+| 1 | Onderbouwing | Verplicht | Zo gebouwd |
+| 2 | Medewerker aanmaken | Met een knop in Onboarding | Zo gebouwd |
+| 3 | Inzetbaar en doorzetten | Bij de knop Medewerker aanmaken: onboardingmail (template voorgeselecteerd, aan te passen) en doorzetten naar Planboard via de bestaande webhook | Gebouwd, zie hieronder |
+| 4 | Profiel naar Planbord | Het volledige v2-profiel gaat pas mee als de hele nieuwe flow live staat op de website (niet de testomgeving) | Compact profiel gebouwd achter `PLANBORD_PROFIEL` (18 nov), zie hieronder; aanzetten in productie blijft later |
+| 5 | Wat helpt bij de start | Een duidelijke briefing, een vast aanspreekpunt, samen met iemand anders van EXTRA, plus drie herschreven keuzes (`START_HULP`) | Gebouwd |
+| 6 | Werkkleding | Per functie, zie `KLEDING_PER_FUNCTIE`; banqueting zoals bediening | Gebouwd |
+| 7 | Certificaten | Vaste lijst (`CERTIFICATEN`) met Anders | Gebouwd |
+| 8 | Later op inspelen | Check-in op basis van het aantal diensten hoort in Planboard, waar de diensten staan. Hier niets bouwen | Geen werk hier |
+| 9 | Bewaartermijn | Historie volgt het dossier | Akkoord, zie hieronder |
+| 10 | Events en logistiek | Taken per functie nalopen met iemand van de vloer | Gebeurt |
+
+**Medewerker aanmaken (besluit 3).** De knop in Onboarding opent een venster met
+drie stappen. Eerst wordt de medewerker aangemaakt. Daarna gaat de onboardingmail
+uit: de best passende template staat voorgeselecteerd op taal en functiegroep, de
+interviewer kan een andere kiezen of geen mail sturen. Tot slot gaat de medewerker
+via de bestaande webhook naar Planboard, met alleen de velden die de oude route
+"Aannemen als medewerker" ook stuurt (`shared/onboardingDoorzetten.ts`). Geen
+applicationId, geen cv-blok en geen intakeblok: die komen bij besluit 4. Mislukt
+de mail of de webhook, dan blijft de medewerker staan en zegt de melding wat er nog
+moet; beide stappen staan in de historie. Een tweede klik verstuurt niets.
+
+In de testomgeving gaat er nooit iets naar Planboard (`sendPlanbordWebhook` slaat
+over bij `TESTOMGEVING=1`), en de mail gaat alleen naar het mailvenster. Staat er in
+de testomgeving toch een SendGrid-sleutel, dan wordt er geen onboardingmail
+verstuurd. In productie werkt de knop pas als `INTAKE_V2=1` staat; terug kan met
+`INTAKE_V2=0`.
+
+**Profiel naar Planboard (besluit 4, akkoord Max 18 nov 2026).** Voor het zijpaneel
+en de medewerkerspagina in Planboard gaat er bij de knop Medewerker aanmaken een
+extra blok `data.profiel` mee. Alleen toevoegen: de bestaande velden blijven gelijk
+en de oude route "Aannemen als medewerker" is niet aangeraakt. Een zending met dit
+blok heeft `payloadVersion` 3, elke andere blijft 2.
+
+| Veld | Inhoud | Bron |
+| --- | --- | --- |
+| `versie` | 1 | vast |
+| `beoordeling` | `algeheleIndruk` en `communicatie` (1 tot en met 100 of null), `datum` (JJJJ-MM-DD, Nederlandse tijd), `door` (voornaam) | de schuiven `indruk` en `communicatief`, `beoordeeld_at`, `beoordeeld_door` |
+| `ervaring` | `duur` en `functie` (hoofdfunctie) | `ervaring_duur`, functiemodel |
+| `functies` | namen van de gekozen functies, hoofdfunctie eerst | functiemodellen |
+| `zelfstandigIn` | taken met niveau zelfstandig, volgens de kandidaat | `taken` |
+| `talen` | `taal` en `niveau` (basis, werkgesprekken, uitgebreid of null) | `talen` |
+| `letOp` | alleen harde grenzen | `plannerskaart(...).grenzen` |
+
+De sleutels zijn er altijd; wat onbekend is, is null (geen lege lijsten). Is er
+niets bekend, dan gaat er geen blok mee. Representatief en de onderbouwing van de
+interviewer gaan bewust niet mee. De opbouw staat in `planbordProfiel`
+(`shared/onboardingDoorzetten.ts`), getest met `npm run onboardingdoorzetten:test`.
+
+Schakelaar `PLANBORD_PROFIEL`: in de testomgeving vanzelf aan, uit met `0`; elders
+alleen met `1`. In de testomgeving gaat er hoe dan ook niets naar Planboard; de
+tijdlijn van de kandidaat laat wel zien wat er mee zou gaan, zonder inhoud
+(bijvoorbeeld "met profiel: beoordeling, ervaring, 2 taken, 2 talen"). Terug: de
+schakelaar uit of weghalen, dan is de zending weer precies de oude. Lukt het
+opbouwen van het profiel niet, dan gaat de zending zonder profiel.
+
+**AVG-opschoning.** De historie per antwoord staat in `intake_antwoorden`. Wie de
+AVG-opschoning van sollicitantdossiers bouwt of aanpast, moet deze tabel meenemen
+(rijen met hetzelfde `candidate_id`). Er staat geen automatische opschoning aan.
+
+**Oude keuzes.** Dossiers met een oude startkeuze of een vrij getypt certificaat
+blijven ongewijzigd; het formulier toont die waarde gewoon (als extra keuze of als
+Anders).

@@ -11,8 +11,14 @@
  */
 import * as meta from "../whatsapp/metaClient";
 
-export type SjabloonSoort = "start" | "herinnering" | "afspraak";
-export const NAMEN: Record<SjabloonSoort, string> = { start: "job_start_v3", herinnering: "job_herinnering", afspraak: "job_afspraak" };
+export type SjabloonSoort = "start" | "herinnering" | "afspraak" | "uitnodiging";
+export const NAMEN: Record<SjabloonSoort, string> = { start: "job_start_v3", herinnering: "job_herinnering_v2", afspraak: "job_afspraak", uitnodiging: "job_uitnodiging" };
+/**
+ * Eerste versie van het herinneringssjabloon, met de knoppen Verder en Liever bellen. Een goedgekeurd sjabloon
+ * is bij Meta niet aan te passen, dus de versie zonder Liever bellen (besluit Max, 30 nov 2026) heeft een nieuwe
+ * naam. Job gebruikt de oude alleen nog zolang job_herinnering_v2 niet is goedgekeurd.
+ */
+export const HERINNERING_OUD = "job_herinnering";
 /** Eerste versie van het startsjabloon: de laatste terugval. */
 export const START_OUD = "job_start";
 /**
@@ -40,16 +46,24 @@ export const SJABLOON_DEFS: Def[] = [
     voorbeeld: ["Lisa", "housekeeping", "in housekeeping"] },
   { soort: "herinnering", taal: "nl",
     tekst: "Hoi {{1}}, je aanmelding bij EXTRA is nog niet af. Nog een paar korte vragen, dan kun je meteen een kennismaking plannen. Zullen we verder?",
-    voorbeeld: ["Noor"], knoppen: ["Verder", "Liever bellen"] },
+    voorbeeld: ["Noor"], knoppen: ["Verder"] },
   { soort: "herinnering", taal: "en",
     tekst: "Hi {{1}}, your application at EXTRA isn't finished yet. A few more quick questions, then you can book a meeting right away. Shall we continue?",
-    voorbeeld: ["Noor"], knoppen: ["Continue", "Call me instead"] },
+    voorbeeld: ["Noor"], knoppen: ["Continue"] },
   { soort: "afspraak", taal: "nl",
     tekst: "Hoi {{1}}, morgen om {{2}} is je kennismaking met {{3}} bij EXTRA, Herengracht 372 in Amsterdam. Neem je paspoort of ID-kaart mee. Lukt het?",
     voorbeeld: ["Lisa", "14:00", "Charlotte"], knoppen: ["Ik kom", "Verzetten"] },
   { soort: "afspraak", taal: "en",
     tekst: "Hi {{1}}, tomorrow at {{2}} you have your meeting with {{3}} at EXTRA, Herengracht 372 in Amsterdam. Bring your passport or ID card. Does that still work?",
     voorbeeld: ["Lisa", "14:00", "Charlotte"], knoppen: ["I'll be there", "Reschedule"] },
+  // Na Accepteren in Kandidaten, bij de herinneringen op de uitnodiging en als een planner momenten aanbiedt, buiten de 24 uur van WhatsApp.
+  // Het herinneringssjabloon past daar niet: dat gaat over een aanmelding die nog niet af is (knop Verder).
+  { soort: "uitnodiging", taal: "nl",
+    tekst: "Hoi {{1}}, je kunt een moment kiezen voor je kennismaking bij EXTRA op kantoor (Herengracht 372, Amsterdam). Kies hieronder een moment dat je uitkomt.",
+    voorbeeld: ["Noor"], knoppen: ["Kies een moment"] },
+  { soort: "uitnodiging", taal: "en",
+    tekst: "Hi {{1}}, you can choose a time for your meeting at the EXTRA office (Herengracht 372, Amsterdam). Pick a time below that suits you.",
+    voorbeeld: ["Noor"], knoppen: ["Choose a moment"] },
 ];
 
 /**
@@ -147,7 +161,7 @@ export async function standBijMeta(vers = false): Promise<{ ok: boolean; lijst: 
   if (!vers && cache && Date.now() - cache.at < CACHE_MS) return { ok: true, lijst: cache.lijst };
   const r = await meta.listTemplates();
   if (!r.ok) return { ok: false, lijst: cache?.lijst || [], fout: (r.error?.message || "Meta gaf een fout.") + (r.error?.details ? ` (${r.error.details})` : "") + (await accountHint()) };
-  const namen = [...Object.values(NAMEN), START_V2, START_OUD];
+  const namen = [...Object.values(NAMEN), START_V2, START_OUD, HERINNERING_OUD];
   const lijst = (r.templates || []).filter((t) => namen.includes(t.name)).map((t) => ({ naam: t.name, taal: t.language, status: t.status, reden: t.rejectedReason && t.rejectedReason !== "NONE" ? t.rejectedReason : undefined }));
   cache = { at: Date.now(), lijst };
   return { ok: true, lijst };
@@ -159,7 +173,7 @@ export async function standBijMeta(vers = false): Promise<{ ok: boolean; lijst: 
  * sjabloon (Job valt terug op het webgesprek of de mail).
  */
 export async function sjabloonNaam(soort: SjabloonSoort): Promise<string> {
-  const env = { start: process.env.JOB_WA_SJABLOON_START, herinnering: process.env.JOB_WA_SJABLOON_HERINNERING, afspraak: process.env.JOB_WA_SJABLOON_AFSPRAAK }[soort];
+  const env = { start: process.env.JOB_WA_SJABLOON_START, herinnering: process.env.JOB_WA_SJABLOON_HERINNERING, afspraak: process.env.JOB_WA_SJABLOON_AFSPRAAK, uitnodiging: process.env.JOB_WA_SJABLOON_UITNODIGING }[soort];
   if (env && env.trim()) return env.trim();
   if (!metaActief()) return "";
   const s = await standBijMeta().catch(() => null);
@@ -169,6 +183,8 @@ export async function sjabloonNaam(soort: SjabloonSoort): Promise<string> {
   // Start: tot job_start_v3 is goedgekeurd eerst v2, anders het eerste startsjabloon.
   if (soort === "start" && klaar(START_V2)) return START_V2;
   if (soort === "start" && klaar(START_OUD)) return START_OUD;
+  // Herinnering: tot job_herinnering_v2 is goedgekeurd nog de eerste versie.
+  if (soort === "herinnering" && klaar(HERINNERING_OUD)) return HERINNERING_OUD;
   return "";
 }
 
@@ -179,7 +195,7 @@ export async function sjabloonNaam(soort: SjabloonSoort): Promise<string> {
  * Null: geen sjabloon (Job valt terug op het webgesprek of de mail).
  */
 export async function sjabloonVoor(soort: SjabloonSoort, taal: "nl" | "en"): Promise<{ naam: string; taal: "nl" | "en"; terugval: boolean } | null> {
-  const env = { start: process.env.JOB_WA_SJABLOON_START, herinnering: process.env.JOB_WA_SJABLOON_HERINNERING, afspraak: process.env.JOB_WA_SJABLOON_AFSPRAAK }[soort];
+  const env = { start: process.env.JOB_WA_SJABLOON_START, herinnering: process.env.JOB_WA_SJABLOON_HERINNERING, afspraak: process.env.JOB_WA_SJABLOON_AFSPRAAK, uitnodiging: process.env.JOB_WA_SJABLOON_UITNODIGING }[soort];
   if (env && env.trim()) return { naam: env.trim(), taal, terugval: false };
   if (!metaActief()) return null;
   const s = await standBijMeta().catch(() => null);
@@ -189,7 +205,7 @@ export async function sjabloonVoor(soort: SjabloonSoort, taal: "nl" | "en"): Pro
 
 /** Puur: de keuze uit de lijst van Meta (getest in jobSjablonen.test.ts). */
 export function kiesSjabloon(soort: SjabloonSoort, taal: "nl" | "en", lijst: { naam: string; taal: string; status: string }[]): { naam: string; taal: "nl" | "en"; terugval: boolean } | null {
-  const volgorde = soort === "start" ? [NAMEN.start, START_V2, START_OUD] : [NAMEN[soort]];
+  const volgorde = soort === "start" ? [NAMEN.start, START_V2, START_OUD] : soort === "herinnering" ? [NAMEN.herinnering, HERINNERING_OUD] : [NAMEN[soort]];
   const goed = (naam: string, tl: string) => lijst.some((t) => t.naam === naam && t.taal === tl && t.status === "APPROVED");
   for (const naam of volgorde) if (goed(naam, taal)) return { naam, taal, terugval: false };
   if (taal !== "nl") for (const naam of volgorde) if (goed(naam, "nl")) return { naam, taal: "nl", terugval: true };

@@ -22,6 +22,9 @@
  *    kiest de kandidaat zelf een moment.
  */
 import { taalWissel } from "./jobTaal";
+import { geldigePunten, jaNee, keuzeWaarde, tegenspraak, tegenspraakRegel, waardeGedragen, openingVoor, profielVoor, puntenSamenvatting, puntenUitKnop, puntVraag, volgendPunt, type Punten } from "./jobProfielen";
+import type { AndereTijden } from "./andereTijden";
+import type { LijstSectie } from "./jobPlanning";
 
 export type JobTaal = "nl" | "en";
 
@@ -103,6 +106,8 @@ export interface JobVelden {
   pogingen?: Partial<Record<Onderwerp, number>>;
   cvParaat?: "ja" | "nee";
   zoekt?: string;
+  /** Kandidaten (KANDIDATEN_AFSPRAKEN): de kandidaat vond geen moment dat past en Job zoekt nieuwe momenten (shared/andereTijden.ts). */
+  andereTijden?: AndereTijden;
   /**
    * Job 3.0 fase 1, stuurvelden (geen antwoorden van de kandidaat):
    * herinneringenUit = na STOP en terugkomen gaan automatische herinneringen niet vanzelf weer aan;
@@ -120,6 +125,27 @@ export interface JobVelden {
   doorvragen?: Partial<Record<Onderwerp, number>>;
   cvVraag?: { soort: string; tekst: string };
   cvVragen?: { soort: string; vraag: string; antwoord?: string }[];
+  /**
+   * Vraagversie 2 (shared/jobProfielen.ts, afspraken Max 25 nov 2026): de functievragen per functie.
+   * Alleen nieuwe gesprekken krijgen 2; zonder dit veld loopt het gesprek zoals het begon.
+   * punten = wat de kandidaat per functiepunt vertelde (met citaat in puntBewijs); puntenGevraagd =
+   * punten die Job vroeg en die beantwoord zijn (ook als het antwoord onduidelijk bleef);
+   * puntGevraagd = het punt van de functievraag die nu openstaat; functievragen = aantal gestelde
+   * functievragen (hoogstens drie).
+   */
+  vraagversie?: number;
+  punten?: Punten;
+  puntBewijs?: Record<string, string>;
+  puntenGevraagd?: string[];
+  puntGevraagd?: string;
+  functievragen?: number;
+  /** Vraagversie 2: hoe vaak een punt zonder bruikbaar antwoord bleef (na twee keer is het een open punt). */
+  puntPogingen?: Record<string, number>;
+  /** Vraagversie 2: de kandidaat zegt het werk te willen leren; dat zegt nog niets over ervaring (onbekend, niet "geen"). */
+  wilLeren?: boolean;
+  /** Vraagversie 2: wat de kandidaat letterlijk zei over het startmoment of de werktijden, als dat niet in een knop past. */
+  startdatumTekst?: string;
+  werkmomentTekst?: string;
 }
 
 /** Wat Job vooraf weet uit de aanmelding. */
@@ -142,6 +168,14 @@ export interface JobContext {
   cvVragen?: boolean;
   /** Job 3.0 fase 2: begrijpen, doorvragen en vervallen vragen (schakelaar JOB_V3_BEGRIJPEN). */
   begrijpen?: boolean;
+  /** De functie zoals gekozen op het formulier (functie_eerste_keus), bijvoorbeeld "dinerloper". */
+  functieCode?: string;
+  /** Alle gekozen functies (events, meer dan één): de eerste is de hoofdfunctie. */
+  functies?: { code: string; nl: string; en: string }[];
+  /** Nieuwe gesprekken starten met vraagversie 2 (schakelaar JOB_FUNCTIEVRAGEN). */
+  vraagversie2?: boolean;
+  /** Het loon van de vacature waaraan de aanmelding gekoppeld is, zoals op de vacature ("€20,76"). */
+  vacatureLoon?: string;
 }
 
 export interface JobState {
@@ -164,6 +198,10 @@ export interface Uitgaand {
   cvUpload?: boolean;
   /** Web: toon de momentenkiezer. */
   planning?: boolean;
+  /** WhatsApp: een knop die een link opent (zoals "Zet in agenda"), zodat de link niet in de tekst staat. */
+  link?: { tekst: string; url: string };
+  /** WhatsApp: een eigen keuzelijst (bijvoorbeeld nieuwe momenten of "Wat past je beter?") in plaats van alle vrije momenten. */
+  lijst?: LijstSectie[];
   /** Korte reactie van Job; wordt samengevoegd met het bericht erna (zie verwerk). */
   reactie?: boolean;
 }
@@ -261,6 +299,14 @@ export function isHotelPad(ctx: JobContext): boolean {
 export function ervaringWerk(functie: string, taal: JobTaal): string {
   return (ERVARING_WERK[functie] || ERVARING_WERK.horecamedewerker)[taal];
 }
+/** Het vrije stuk van de openingsvraag: per functie in vraagversie 2, anders zoals het was. */
+export function ervaringWerkVoor(ctx: JobContext, taal: JobTaal, velden?: JobVelden): string {
+  return (versie2(velden) && openingVoor(ctx, taal)) || ervaringWerk(ctx.functie, taal);
+}
+/** Loopt dit gesprek op vraagversie 2? */
+export function versie2(v: JobVelden | null | undefined): boolean {
+  return v?.vraagversie === 2;
+}
 
 // ─── Teksten ─────────────────────────────────────────────────────────────────
 
@@ -269,7 +315,7 @@ const T = {
     welkom: (v: string, f: string) => `Hi ${v},\n\nIk ben Job, de AI-recruiter van EXTRA. Leuk dat je je hebt aangemeld voor ${f}! Ik stel je een paar korte vragen.`,
     welkomAlgemeen: (v: string) => `Hi ${v},\n\nIk ben Job, de AI-recruiter van EXTRA. Leuk dat je interesse hebt om bij EXTRA te werken! Ik stel je een paar korte vragen.`,
     disclaimer: "Je praat met Job, een AI. Typ MENS voor een collega of ENGLISH om te wisselen.",
-    ervaring: (functie: string) => `Vertel eens: hoeveel jaar ervaring heb je ${ervaringWerk(functie, "nl")} tot nu toe?`,
+    ervaring: (werk: string) => `Vertel eens: hoeveel jaar ervaring heb je ${ERVARING_WERK[werk]?.nl ?? werk} tot nu toe?`,
     hotels: "Bij welke hotels heb je gewerkt?",
     hotelsOfRestaurants: "Waar heb je gewerkt? Noem gerust de restaurants of hotels.",
     restaurant: "Wat voor restaurant was dat?",
@@ -286,18 +332,19 @@ const T = {
     werkgebied: "In welke regio wil je werken? Kies hoe ver je wilt reizen vanaf je huis, of typ een regio.",
     werkgebiedKeuzes: ["Tot 25 km", "Tot 35 km", "Tot 50 km"],
     talen: "Welke talen spreek je?",
-    werkmoment: "Wanneer kun je werken?",
-    werkmomentKeuzes: ["Doordeweeks", "Avond en weekend", "Wanneer nodig"],
+    werkmoment: "Wanneer kun je meestal werken?",
+    werkmomentKeuzes: ["Doordeweeks", "Avond en weekend", "Flexibel"],
     startdatum: "Wanneer kun je beginnen?",
     startdatumKeuzes: ["Direct", "Binnen 2 weken", "Later"],
-    werkvorm: "Doe je dit naast je studie, naast ander werk of als hoofdbaan?",
+    werkvorm: "Is dit een bijbaan of je hoofdbaan?",
     werkvormKeuzes: ["Naast mijn studie", "Naast ander werk", "Als hoofdbaan"],
     cv: "Laatste vraag: heb je je cv paraat?",
     cvKeuzes: ["Ja", "Nee"],
     cvUpload: "Upload je cv hier als pdf of Word-bestand.",
     cvUploadWa: "Stuur je cv hier in WhatsApp als pdf of Word-bestand: tik op + of het paperclipje en kies Document.",
-    cvLaterWa: "Geen probleem! Stuur je cv later gewoon hier in WhatsApp als pdf of Word-bestand: tik op + of het paperclipje en kies Document. Zodra het binnen is, kun je meteen een kennismaking plannen.",
-    cvLater: "Geen probleem! Ik heb je een mail gestuurd met een knop om je cv te uploaden. Zodra het binnen is, kun je meteen een kennismaking plannen.",
+    cvLaterWa: "Geen probleem! Stuur je cv later gewoon hier in WhatsApp als pdf of Word-bestand: tik op + of het paperclipje en kies Document. Zodra het binnen is, bekijkt een collega je aanmelding.",
+    cvLater: "Geen probleem! Ik heb je een mail gestuurd met een knop om je cv te uploaden. Zodra het binnen is, bekijkt een collega je aanmelding.",
+    cvLaterZonderMail: "Geen probleem! Upload je cv later gewoon hier in dit gesprek als pdf of Word-bestand. Zodra het binnen is, bekijkt een collega je aanmelding.",
     cvOntvangen: "Je cv is binnen, dank je.",
     cvBekijken: "Ik kijk er even naar.",
     cvVraagEerste: (vraag: string) => `Ik heb je cv bekeken, dank je. Een vraag daarover: ${vraag}`,
@@ -305,7 +352,7 @@ const T = {
     screeningKlaar: "De eerste screening is klaar.",
     cvControle: (v: string) => `Dank je, ${v}! Een collega bekijkt nu je cv. Is alles in orde, dan krijg je van mij een bericht om zelf een moment te kiezen voor je kennismaking op kantoor.`,
     cvControleWacht: "Een collega bekijkt je cv, je hoort snel van ons. Liever iemand spreken? Typ MENS.",
-    uitgenodigd: (v: string) => `Goed nieuws, ${v}! Je cv is bekeken. Kies zelf een moment voor je kennismaking op ons kantoor aan de Herengracht 372 in Amsterdam. Neem je paspoort of ID-kaart mee.`,
+    uitgenodigd: (v: string, metCv = true) => `Goed nieuws, ${v}! ${metCv ? "Je cv is bekeken" : "Je bent uitgenodigd"}. Kies zelf een moment voor je kennismaking op ons kantoor aan de Herengracht 372 in Amsterdam. Neem je paspoort of ID-kaart mee.`,
     plannen: "Kies zelf een moment voor je kennismaking op ons kantoor aan de Herengracht 372 in Amsterdam.",
     plannenWa: (link: string) => `Kies zelf een moment voor je kennismaking op ons kantoor aan de Herengracht 372: ${link}`,
     idMee: "Neem je paspoort of ID-kaart mee, dan regelen we alles in één keer.",
@@ -328,6 +375,8 @@ const T = {
     geenMomentAfspraakBlijft: "Geen probleem, je huidige afspraak blijft staan. Een collega van EXTRA neemt contact met je op om samen een ander moment te zoeken.",
     agendaWa: (link: string) => `Zet het in je agenda: ${link}`,
     verzettenKnop: "Verzetten",
+    agendaKnop: "Zet in agenda",
+    verzettenTyp: "Lukt het toch niet? Typ VERZETTEN.",
     wachtPlanner: "Een collega van EXTRA kijkt naar je aanmelding en neemt contact met je op. Wil je iets doorgeven? Typ het gerust, dan leest een collega mee.",
     gestopt: "Je krijgt geen berichten meer van ons over deze aanmelding. Wil je later toch verder, stuur dan gerust een bericht.",
     welkomTerug: "Fijn dat je er weer bent. Wil je verder met je aanmelding?",
@@ -338,9 +387,19 @@ const T = {
     bestandVraag: "Dank je, ik heb je bestand ontvangen. Is dit je cv?",
     bestandKeuzes: ["Ja, mijn cv", "Nee"],
     cvBinnenKort: "Je cv is binnen.",
-    herinnering1: (v: string) => `Hoi ${v}, je was bijna klaar. Nog een paar korte vragen, dan kun je meteen een kennismaking plannen. Zullen we verder?`,
+    herinnering1: (v: string) => `Hoi ${v}, je was bijna klaar. Nog een paar korte vragen, dan bekijkt een collega je aanmelding. Zullen we verder?`,
     herinnering2: (v: string) => `Hoi ${v}, je aanmelding bij EXTRA staat nog open. Wil je verder? Stuur gerust een bericht, ik ga verder waar we gebleven waren.`,
-    herinneringKeuzes: ["Verder", "Liever bellen"],
+    herinnering3: (v: string) => `Hoi ${v}, we hoorden nog niets van je over je aanmelding bij EXTRA. Wil je nog verder? Stuur gerust een bericht, dan ga ik verder waar we gebleven waren. Anders sluiten we je aanmelding over een paar dagen af.`,
+    // Alleen "Verder" (besluit Max, 27 nov 2026). Wie een oud bericht met "Liever bellen" aantikt, wordt nog steeds gebeld.
+    herinneringKeuzes: ["Verder"],
+    // Alle vragen zijn beantwoord, alleen het cv ontbreekt (besluit Max, 27 nov 2026): de herinnering gaat alleen
+    // over het cv, zonder knoppen en zonder een woord over vragen. Erachter komt de vaste uploadinstructie.
+    herinneringCv1: (v: string) => `Hoi ${v}, ik heb alleen je cv nog nodig, dan bekijkt een collega je aanmelding.`,
+    herinneringCv2: (v: string) => `Hoi ${v}, je cv ontbreekt nog bij je aanmelding bij EXTRA.`,
+    herinneringCv3: (v: string) => `Hoi ${v}, we hebben je cv nog niet ontvangen. Zonder cv sluiten we je aanmelding over een paar dagen af.`,
+    // Een bericht van de kandidaat terwijl alleen het cv nog ontbreekt.
+    cvAlleen: "Ik heb alleen je cv nog nodig, verder is je aanmelding compleet.",
+    cvAlleenVragen: "Je hebt alle vragen al beantwoord. Ik heb alleen je cv nog nodig.",
     afspraakHerinnering: (v: string, tijd: string, wie: string) => `Hoi ${v}, morgen om ${tijd} is je kennismaking met ${wie} bij EXTRA, Herengracht 372. Lukt het?`,
     afspraakKeuzes: ["Ik kom", "Verzetten"],
     ikKom: "Fijn, tot morgen!",
@@ -351,7 +410,7 @@ const T = {
     welkom: (v: string, f: string) => `Hi ${v},\n\nI'm Job, the AI recruiter at EXTRA. Great that you signed up for ${f}! I have a few quick questions for you.`,
     welkomAlgemeen: (v: string) => `Hi ${v},\n\nI'm Job, the AI recruiter at EXTRA. Great that you're interested in working at EXTRA! I have a few quick questions for you.`,
     disclaimer: "You're chatting with Job, an AI. Type HUMAN for a colleague or NEDERLANDS to switch.",
-    ervaring: (functie: string) => `Tell me: how many years of experience do you have ${ervaringWerk(functie, "en")} so far?`,
+    ervaring: (werk: string) => `Tell me: how many years of experience do you have ${ERVARING_WERK[werk]?.en ?? werk} so far?`,
     hotels: "Which hotels have you worked at?",
     hotelsOfRestaurants: "Where did you work? Feel free to name the restaurants or hotels.",
     restaurant: "What kind of restaurant was it?",
@@ -368,18 +427,19 @@ const T = {
     werkgebied: "Which area would you like to work in? Choose how far you'd travel from home, or type an area.",
     werkgebiedKeuzes: ["Up to 25 km", "Up to 35 km", "Up to 50 km"],
     talen: "Which languages do you speak?",
-    werkmoment: "When can you work?",
-    werkmomentKeuzes: ["Weekdays", "Evenings and weekends", "Whenever needed"],
+    werkmoment: "When are you usually available?",
+    werkmomentKeuzes: ["Weekdays", "Evenings and weekends", "Flexible"],
     startdatum: "When can you start?",
     startdatumKeuzes: ["Right away", "Within 2 weeks", "Later"],
-    werkvorm: "Would you do this alongside your studies, alongside another job or as your main job?",
+    werkvorm: "Is this a side job or your main job?",
     werkvormKeuzes: ["Alongside studies", "Alongside other job", "As my main job"],
     cv: "Last question: do you have your CV ready?",
     cvKeuzes: ["Yes", "No"],
     cvUpload: "Upload your CV here as a PDF or Word file.",
     cvUploadWa: "Send your CV here in WhatsApp as a PDF or Word file: tap + or the paperclip and choose Document.",
-    cvLaterWa: "No problem! Just send your CV here in WhatsApp later as a PDF or Word file: tap + or the paperclip and choose Document. As soon as it's in, you can book a short meeting at our office.",
-    cvLater: "No problem! I've sent you an email with a button to upload your CV. As soon as it's in, you can book a short meeting at our office.",
+    cvLaterWa: "No problem! Just send your CV here in WhatsApp later as a PDF or Word file: tap + or the paperclip and choose Document. As soon as it's in, a colleague will look at your application.",
+    cvLater: "No problem! I've sent you an email with a button to upload your CV. As soon as it's in, a colleague will look at your application.",
+    cvLaterZonderMail: "No problem! Just upload your CV later here in this chat as a PDF or Word file. As soon as it's in, a colleague will look at your application.",
     cvOntvangen: "Your CV is in, thank you.",
     cvBekijken: "Let me take a quick look.",
     cvVraagEerste: (vraag: string) => `I've looked at your CV, thanks. A question about it: ${vraag}`,
@@ -387,7 +447,7 @@ const T = {
     screeningKlaar: "The first screening is done.",
     cvControle: (v: string) => `Thanks, ${v}! A colleague is now looking at your CV. If everything is fine, I'll send you a message to choose a moment for a short meeting at our office.`,
     cvControleWacht: "A colleague is looking at your CV, you'll hear from us soon. Rather talk to someone? Type HUMAN.",
-    uitgenodigd: (v: string) => `Good news, ${v}! We've looked at your CV. Choose a moment for a short meeting at our office at Herengracht 372 in Amsterdam. Please bring your passport or ID card.`,
+    uitgenodigd: (v: string, metCv = true) => `Good news, ${v}! ${metCv ? "We've looked at your CV" : "You're invited"}. Choose a moment for a short meeting at our office at Herengracht 372 in Amsterdam. Please bring your passport or ID card.`,
     plannen: "Choose a moment for a short meeting at our office at Herengracht 372 in Amsterdam.",
     plannenWa: (link: string) => `Choose a moment for a short meeting at our office at Herengracht 372: ${link}`,
     idMee: "Bring your passport or ID card, then we can arrange everything in one go.",
@@ -410,6 +470,8 @@ const T = {
     geenMomentAfspraakBlijft: "No problem, your current appointment stays as it is. A colleague from EXTRA will contact you to find another moment together.",
     agendaWa: (link: string) => `Add it to your calendar: ${link}`,
     verzettenKnop: "Reschedule",
+    agendaKnop: "Add to calendar",
+    verzettenTyp: "Can't make it after all? Type RESCHEDULE.",
     wachtPlanner: "A colleague from EXTRA is looking at your application and will get in touch. Anything to add? Just type it and a colleague will read along.",
     gestopt: "You won't get any more messages from us about this application. Want to continue later after all? Just send a message.",
     welkomTerug: "Good to have you back. Do you want to continue with your application?",
@@ -420,9 +482,15 @@ const T = {
     bestandVraag: "Thanks, I've received your file. Is this your CV?",
     bestandKeuzes: ["Yes, my CV", "No"],
     cvBinnenKort: "Your CV is in.",
-    herinnering1: (v: string) => `Hi ${v}, you were almost done. A few more quick questions, then you can book a meeting right away. Shall we continue?`,
+    herinnering1: (v: string) => `Hi ${v}, you were almost done. A few more quick questions, then a colleague will look at your application. Shall we continue?`,
     herinnering2: (v: string) => `Hi ${v}, your application at EXTRA is still open. Want to continue? Just send a message and I'll pick up where we left off.`,
-    herinneringKeuzes: ["Continue", "Call me instead"],
+    herinnering3: (v: string) => `Hi ${v}, we haven't heard from you about your application at EXTRA. Do you still want to continue? Just send a message and I'll pick up where we left off. Otherwise we'll close your application in a few days.`,
+    herinneringKeuzes: ["Continue"],
+    herinneringCv1: (v: string) => `Hi ${v}, I only need your CV, then a colleague will look at your application.`,
+    herinneringCv2: (v: string) => `Hi ${v}, your CV is still missing from your application at EXTRA.`,
+    herinneringCv3: (v: string) => `Hi ${v}, we haven't received your CV yet. Without a CV we'll close your application in a few days.`,
+    cvAlleen: "I only need your CV, the rest of your application is complete.",
+    cvAlleenVragen: "You've answered all the questions. I only need your CV.",
     afspraakHerinnering: (v: string, tijd: string, wie: string) => `Hi ${v}, tomorrow at ${tijd} you have your meeting with ${wie} at EXTRA, Herengracht 372. Does that still work?`,
     afspraakKeuzes: ["I'll be there", "Reschedule"],
     ikKom: "Great, see you tomorrow!",
@@ -447,7 +515,10 @@ export function volgendeOnderwerp(v: JobVelden, ctx: JobContext): Onderwerp | nu
 export function openOnderwerpenOpVolgorde(v: JobVelden, ctx: JobContext): Onderwerp[] {
   const uit: Onderwerp[] = [];
   if (!v.ervaring) uit.push("ervaring");
-  if (isHotelPad(ctx)) {
+  if (versie2(v)) {
+    // Vraagversie 2: alleen de functievragen uit het profiel; geen hotels, restaurant of specialisatie meer.
+    if (v.ervaring && volgendPunt(ctx, v)) uit.push("functievraag");
+  } else if (isHotelPad(ctx)) {
     // Hotels: alleen een verduidelijking als de AI die nodig vond, dan hotels en sterren.
     if (v.ervaringNiveau !== "geen") {
       if (v.verduidelijking && v.functievraag === undefined) uit.push("functievraag");
@@ -456,13 +527,13 @@ export function openOnderwerpenOpVolgorde(v: JobVelden, ctx: JobContext): Onderw
       else if (v.geenHotel && v.restaurantWerk && !v.restaurantSoort) uit.push("restaurant");
     }
   } else if (v.functievraag === undefined && v.ervaringNiveau !== "geen" && FUNCTIEVRAAG[ctx.functie]) uit.push("functievraag");
-  if (ctx.functie === "horecamedewerker" && v.specialisatieHint && !v.specialisatie) uit.push("specialisatie");
+  if (!versie2(v) && ctx.functie === "horecamedewerker" && v.specialisatieHint && !v.specialisatie) uit.push("specialisatie");
   if (ctx.nationalityZone === "NON_EU" && !v.werkautorisatie) uit.push("werkautorisatie");
   if (ctx.nationalityZone === "NON_EU" && v.werkautorisatie === "vrij" && v.geldigTot === undefined) uit.push("geldigheid");
   if (!v.diensten) uit.push("diensten");
   if (!v.werkgebied) uit.push("werkgebied");
-  if (!v.werkmoment) uit.push("werkmoment");
-  if (!v.startdatum) uit.push("startdatum");
+  if (!v.werkmoment && !v.werkmomentTekst) uit.push("werkmoment");
+  if (!v.startdatum && !v.startdatumTekst) uit.push("startdatum");
   if (!v.werkvorm) uit.push("werkvorm");
   if (!ctx.hasCv && !v.cvParaat) uit.push("cv");
   return uit;
@@ -471,11 +542,15 @@ export function openOnderwerpenOpVolgorde(v: JobVelden, ctx: JobContext): Onderw
 export function vraag(onderwerp: Onderwerp, taal: JobTaal, ctx: JobContext, velden?: JobVelden): Uitgaand {
   const t = T[taal];
   switch (onderwerp) {
-    case "ervaring": return { tekst: t.ervaring(ctx.functie) };
+    case "ervaring": return { tekst: t.ervaring(ervaringWerkVoor(ctx, taal, velden)) };
     case "functievraag":
+      if (versie2(velden)) {
+        const pt = volgendPunt(ctx, velden!);
+        if (pt) return puntVraag(pt, ctx, velden!.punten || {}, taal);
+      }
       if (velden?.verduidelijking) return { tekst: velden.verduidelijking };
       if (ctx.functie === "horecamedewerker" && FESTIVAL.test(velden?.ervaring || "")) return { tekst: FUNCTIEVRAAG_FESTIVAL[taal] };
-      return { tekst: FUNCTIEVRAAG[ctx.functie]?.[taal] ?? t.ervaring(ctx.functie) };
+      return { tekst: FUNCTIEVRAAG[ctx.functie]?.[taal] ?? t.ervaring(ervaringWerk(ctx.functie, taal)) };
     case "specialisatie": return { tekst: t.specialisatie, keuzes: t.specialisatieKeuzes };
     case "werkautorisatie": return { tekst: t.werkautorisatie, keuzes: t.werkautorisatieKeuzes };
     case "geldigheid": return { tekst: t.geldigheid };
@@ -503,7 +578,7 @@ export function openOnderwerpen(v: JobVelden, ctx: JobContext): { vragen: number
     if (o === "cv") { cv = true; break; }
     vragen++;
     if (o === "ervaring") kopie.ervaring = "x";
-    else if (o === "functievraag") kopie.functievraag = "x";
+    else if (o === "functievraag") { kopie.functievraag = "x"; kopie.functievragen = 99; delete kopie.puntGevraagd; }
     else if (o === "specialisatie") kopie.specialisatie = "nee";
     else if (o === "werkautorisatie") kopie.werkautorisatie = "vrij" as any;
     else if (o === "geldigheid") kopie.geldigTot = "x";
@@ -532,6 +607,26 @@ export function plannerRedenen(v: JobVelden, ctx: JobContext, twijfels: string[]
   if (FUNCTIES_MET_ERVARING.includes(ctx.functie) && v.ervaringNiveau === "geen") {
     r.push(`Functie ${ctx.functie} vraagt ervaring en die ontbreekt.`);
   }
+  // Vraagversie 2 (afspraken Max 25 nov 2026). Job wijst nooit af: een collega kijkt.
+  if (versie2(v)) {
+    const code = profielVoor(ctx, v.punten)?.code;
+    const p = v.punten || {};
+    const gevraagd = v.puntenGevraagd || [];
+    if (code === "dinerloper") {
+      // Drie borden en serveeretiquette zijn allebei vereist (gelijk aan de match).
+      if (v.ervaringNiveau === "geen") r.push("Dinerloper vraagt relevante ervaring en die ontbreekt.");
+      else if (p.drieBorden === "nee") r.push("Dinerloper: zegt zelf niet met drie borden tegelijk aan tafel te hebben uitgeserveerd.");
+      else if (p.etiquette === "nee") r.push("Dinerloper: zegt zelf de serveeretiquette aan tafel niet te kennen.");
+    }
+    // Heftruck: zelf rijden is de relevante ervaring; een ontbrekend of verlopen certificaat is geen reden (besluit Max 25 nov).
+    if (code === "heftruck" && (p.gereden === "geen" || v.ervaringNiveau === "geen")) r.push("Heftruck: zegt zelf nog niet op een heftruck of reachtruck te hebben gereden.");
+    if (code === "host") {
+      if (p.engels === "nee") r.push("Host: geeft aan gasten niet goed in het Engels te kunnen helpen.");
+      else if (!p.engels && gevraagd.includes("engels")) r.push("Host: goed Engels is nog niet vastgesteld (open punt).");
+    }
+    // Besluit Max 25 nov 2026: goed Engels is de basis; geen Engels voor gastcontact, dan kijkt eerst een collega.
+    if (code === "frontoffice" && p.engels === "nee") r.push("Front office: geeft aan gasten niet in het Engels te kunnen helpen; een uitnodiging ligt niet voor de hand.");
+  }
   for (const t of twijfels) if (!r.includes(t)) r.push(t);
   return r;
 }
@@ -544,10 +639,12 @@ export type Commando = "mens" | "english" | "nederlands" | "verzetten" | "bellen
  * Herkent de vaste woorden uit het ontwerp. Bij de vraag naar talen is
  * "Nederlands" of "Engels" een antwoord, geen verzoek om te wisselen.
  */
-export function herkenCommando(tekst: string | null | undefined, onderwerp: Onderwerp | null = null): Commando | null {
+export function herkenCommando(tekst: string | null | undefined, onderwerp: Onderwerp | null = null, punt?: string | null): Commando | null {
   const s = (tekst || "").trim().toLowerCase().replace(/[.!?]+$/, "");
   if (!s) return null;
-  if (onderwerp === "talen" && ["english", "engels", "nederlands", "dutch"].includes(s)) return null;
+  // Bij een vraag over talen (ook de taalvraag van front office en host) is "Engels" of "Nederlands" een antwoord.
+  const taalvraag = onderwerp === "talen" || (onderwerp === "functievraag" && !!punt && ["taal", "engels", "engelsCheck"].includes(punt));
+  if (taalvraag && ["english", "engels", "nederlands", "dutch"].includes(s)) return null;
   if (["mens", "human", "collega", "medewerker", "een mens", "a human"].includes(s)) return "mens";
   if (["english", "engels", "in english", "english please"].includes(s)) return "english";
   if (["nederlands", "dutch", "in het nederlands"].includes(s)) return "nederlands";
@@ -556,6 +653,24 @@ export function herkenCommando(tekst: string | null | undefined, onderwerp: Onde
   if (["ik kom", "i'll be there", "ill be there", "ik kom!", "yes i'll be there"].includes(s)) return "ikkom";
   if (["verder", "continue", "ga verder", "doorgaan", "go on"].includes(s)) return "verder";
   return null;
+}
+
+/**
+ * Agendaknop (JOB_WA_AGENDAKNOP, besluit Max 20 november 2026): de bevestiging in WhatsApp krijgt een
+ * knop "Zet in agenda" in plaats van de lange link, en de knop Verzetten vervalt (typen kan nog).
+ * In de testomgeving vanzelf aan, uit met =0; elders alleen met =1.
+ */
+export function agendaKnopAan(env: { TESTOMGEVING?: string; JOB_WA_AGENDAKNOP?: string }): boolean {
+  const w = env.JOB_WA_AGENDAKNOP;
+  return w === "1" || (env.TESTOMGEVING === "1" && w !== "0");
+}
+
+/** De bevestiging van een afspraak in WhatsApp: met de agendaknop, of zoals voorheen met de link en de knop Verzetten. */
+export function bevestigingWhatsapp(tekst: string, agendaLink: string, taal: JobTaal, knop: boolean): Uitgaand {
+  const t = T[taal];
+  return knop
+    ? { tekst: `${tekst}\n\n${t.verzettenTyp}`, link: { tekst: t.agendaKnop, url: agendaLink } }
+    : { tekst: `${tekst}\n\n${t.agendaWa(agendaLink)}`, keuzes: [t.verzettenKnop] };
 }
 
 // ─── Het gesprek ─────────────────────────────────────────────────────────────
@@ -577,6 +692,7 @@ export function nieuweState(taal: JobTaal, nu: Date): JobState {
 /** Het eerste bericht van Job, plus de eerste vraag. */
 export function start(ctx: JobContext, taal: JobTaal, nu: Date): Resultaat {
   const state = nieuweState(taal, nu);
+  if (ctx.vraagversie2) state.velden.vraagversie = 2;
   const t = T[taal];
   const onderwerp = volgendeOnderwerp(state.velden, ctx)!;
   state.laatsteOnderwerp = onderwerp;
@@ -584,7 +700,7 @@ export function start(ctx: JobContext, taal: JobTaal, nu: Date): Resultaat {
     state,
     berichten: [
       { tekst: ctx.meerFuncties ? t.welkomAlgemeen(ctx.voornaam) : t.welkom(ctx.voornaam, ctx.functieNaam?.[taal] ?? functieLabel(ctx.functie, taal)) },
-      vraag(onderwerp, taal, ctx),
+      vraag(onderwerp, taal, ctx, state.velden),
     ],
     acties: [],
   };
@@ -612,6 +728,10 @@ export interface Lezing {
   geenAntwoord?: boolean;
   /** Job 4: de kandidaat verbetert of vult iets eerder gezegds aan (met citaat). */
   correctie?: boolean;
+  /** Waar de lezing vandaan komt: "ai" als het model het bericht las (dan slaan de regels geen ruwe tekst op). */
+  bron?: "ai" | "regels";
+  /** Het bericht is (ook) een eigen vraag van de kandidaat; dat telt niet als poging. */
+  eigenVraag?: boolean;
 }
 
 /** Velden waar Job op mag doorvragen, en welke vragen door een antwoord kunnen vervallen. */
@@ -660,8 +780,23 @@ const ONTKENNING = /\b(niet|nooit|geen|not|never|no|haven'?t|hasn'?t)\b/i;
  * - Anders komt het antwoord erbij in plaats van eroverheen.
  * - Het niveau "ervaren" gaat niet stilletjes omlaag; wijkt het af, dan een twijfel voor de beoordelaar.
  */
-export function vervolgOpErvaring(nieuw: JobVelden, bekend: JobVelden, vorig: Onderwerp | null, tekst: string): { velden: JobVelden; twijfel?: string } {
-  if (vorig !== "ervaring" || !bekend.ervaring) return { velden: nieuw };
+export function vervolgOpErvaring(nieuw: JobVelden, bekend: JobVelden, vorig: Onderwerp | null, tekst: string, correctie = false): { velden: JobVelden; twijfel?: string } {
+  if (vorig !== "ervaring") return { velden: nieuw };
+  // Een correctie vervangt de eerdere samenvatting: de oude aanname mag nergens blijven staan.
+  if (correctie && bekend.ervaring && nieuw.ervaring) return { velden: nieuw };
+  if (!bekend.ervaring) {
+    // Eerste antwoord "ik heb nog niet in een hotel gewerkt": dat is hotelinformatie, geen "geen ervaring".
+    // Zonder ander werk in het antwoord blijft de ervaring open, zodat Job er (anders verwoord) naar vraagt.
+    if (nieuw.ervaringNiveau === "geen" && OVER_HOTEL.test(tekst) && ONTKENNING.test(tekst) && !/\bgeen ervaring\b|no experience/i.test(tekst)) {
+      const uit: JobVelden = { ...nieuw };
+      delete uit.ervaringNiveau;
+      if (!ANDER_WERK.test(tekst)) delete uit.ervaring;
+      if (!uit.hotels) uit.hotels = "nog niet in een hotel gewerkt";
+      uit.geenHotel = true;
+      return { velden: uit };
+    }
+    return { velden: nieuw };
+  }
   const uit: JobVelden = { ...nieuw };
   if (OVER_HOTEL.test(tekst)) {
     delete uit.ervaring;
@@ -684,6 +819,16 @@ export function vervolgOpErvaring(nieuw: JobVelden, bekend: JobVelden, vorig: On
     delete uit.ervaringNiveau;
   }
   return { velden: uit, twijfel };
+}
+
+/**
+ * Telt "geen ervaring" echt? Niet als de opgeslagen ervaring alleen zegt dat iemand nog niet
+ * in een hotel werkte (oudere gesprekken van vóór de fix in vervolgOpErvaring).
+ */
+export function geenErvaringTelt(v: Pick<JobVelden, "ervaringNiveau" | "ervaring"> | null | undefined): boolean {
+  if (v?.ervaringNiveau !== "geen") return false;
+  const t = String(v.ervaring || "");
+  return !(OVER_HOTEL.test(t) && ONTKENNING.test(t) && !/\bgeen ervaring\b|no experience/i.test(t));
 }
 
 /** Antwoord op de hotelvraag dat zegt: nog niet in een hotel gewerkt. */
@@ -711,6 +856,27 @@ export function geenHotelervaring(tekst: string): boolean {
   return ANDER_WERK.test(tekst) && !/hotel|hostel|resort/i.test(tekst);
 }
 
+/** "Ik wil het leren": een wens, geen ervaring. */
+/** Noemt het bericht zelf ervaring (een duur, "al ... gedaan", "meer leren")? */
+const HEEFT_ERVARING = /\b(\d+|een|twee|drie|vier|vijf|zes|zeven|acht|negen|tien|half|halve|paar|anderhalf|one|two|three|four|five|six|a few|several)\s+(jaar|jaren|maand|maanden|zomer|zomers|seizoen|seizoenen|years?|months?|summers?|seasons?)\b|\b(al jaren|al een tijd|doe al|maak al|werk al|heb al|ik werkte|ik heb .{0,40}gewerkt|worked|i have been|i've been|meer leren|verder leren|learn more)\b/i;
+const WIL_LEREN = /\b(wil|zou graag|wil graag|ga graag)\b.{0,30}\b(leren|proberen)\b|\b(want to|would like to|i'?d like to)\b.{0,30}\b(learn|try)\b/i;
+/** Zegt de kandidaat er zelf uitdrukkelijk bij dat hij het nog nooit deed? */
+const EXPLICIET_GEEN = /\b(nog nooit|nooit gedaan|geen ervaring|nog niet gedaan|never (done|worked)|no experience)\b/i;
+
+/** Lijkt een bericht op een antwoord? Geen vraag, groet, klacht of verwijzing ("dat zei ik toch"). Voor de regels zonder AI. */
+export function lijktAntwoord(tekst: string): boolean {
+  const t = tekst.trim();
+  if (!t || t.includes("?")) return false;
+  if (/^(wat|waar|wanneer|hoe|waarom|wie|kan ik|mag ik|moet ik|what|where|when|how|why|who|can i|do i)\b/i.test(t)) return false;
+  // Een vraag zonder vraagteken ("Ik ben benieuwd naar het uurloon") of een onderwerp uit de kennisbank (loon, contract,
+  // reiskosten) is geen antwoord op een functievraag.
+  if (/\b(benieuwd|vraag me af|wil (graag )?weten|zou graag weten|i wonder|curious|want to know)\b/i.test(t)) return false;
+  if (/\b(verdien|verdienen|uurloon|loon|salaris|reiskosten|pay|salary|wage|earn)\b/i.test(t)) return false;
+  if (/^(hoi|hallo|hey|hi|hello|dag)\b[!.,]*$/i.test(t)) return false;
+  if (/\b(zei ik toch|zeg ik net|heb ik (toch )?(net|al) gezegd|already (told|said)|i just said)\b/i.test(t)) return false;
+  return true;
+}
+
 /** Geen antwoord maar verwarring: Job stelt dezelfde vraag opnieuw. */
 const VERWARD = /^\s*(\?+|huh\?*|hè\?*|wat bedoel je\?*|wat\?+|sorry\?+|what do you mean\?*|what\?+)\s*$/i;
 
@@ -724,10 +890,18 @@ function samenvoegen(oud: JobVelden, nieuw: JobVelden): JobVelden {
   const uit: JobVelden = { ...oud };
   for (const [k, w] of Object.entries(nieuw) as [keyof JobVelden, any][]) {
     if (w === undefined || w === null || w === "") continue;
+    // Punten en hun citaten komen erbij, ze vervangen de eerdere niet in hun geheel.
+    if (k === "punten" || k === "puntBewijs") { (uit as any)[k] = { ...((oud as any)[k] || {}), ...w }; continue; }
     // Wat de kandidaat zelf al eerder vertelde, overschrijft Job niet met een afleiding.
     if (k === "specialisatieHint" && oud.specialisatie) continue;
     (uit as any)[k] = w;
   }
+  // Een knop en eigen woorden over hetzelfde sluiten elkaar uit; de nieuwste telt. Zo ziet niemand nog "Flexibel"
+  // als de kandidaat daarna zegt dat het toch alleen 's avonds kan.
+  if (nieuw.werkmomentTekst && !nieuw.werkmoment) delete uit.werkmoment;
+  if (nieuw.werkmoment && !nieuw.werkmomentTekst) delete uit.werkmomentTekst;
+  if (nieuw.startdatumTekst && !nieuw.startdatum) delete uit.startdatum;
+  if (nieuw.startdatum && !nieuw.startdatumTekst) delete uit.startdatumTekst;
   return uit;
 }
 
@@ -894,13 +1068,13 @@ function verwerkLos(
     }
   }
 
-  const commando = herkenCommando(invoer.tekst, vorige.laatsteOnderwerp);
+  const commando = herkenCommando(invoer.tekst, vorige.laatsteOnderwerp, vorige.velden.puntGevraagd);
 
   // Taal wisselen
   if (commando === "english" || commando === "nederlands") {
     state.taal = commando === "english" ? "en" : "nl";
     berichten.push({ tekst: commando === "english" ? T.en.wisselNl : T.nl.wisselNl });
-    if (state.status === "bezig" && state.laatsteOnderwerp) berichten.push(vraag(state.laatsteOnderwerp, state.taal, ctx));
+    if (state.status === "bezig" && state.laatsteOnderwerp) berichten.push(vraag(state.laatsteOnderwerp, state.taal, ctx, state.velden));
     return { state, berichten, acties };
   }
 
@@ -918,7 +1092,7 @@ function verwerkLos(
   if (commando === "verder") {
     if (state.status === "geen_reactie") state.status = "bezig";
     if ((state.status === "bezig" || state.status === "wacht_cv") && state.laatsteOnderwerp) {
-      berichten.push(vraag(state.laatsteOnderwerp, state.taal, ctx));
+      berichten.push(vraag(state.laatsteOnderwerp, state.taal, ctx, state.velden));
       return { state, berichten, acties };
     }
   }
@@ -1011,11 +1185,132 @@ function verwerkLos(
     const verward = VERWARD.test(invoer.tekst || "") || !!lezing.geenAntwoord;
     lezing = verward ? { ...lezing, velden: {}, ack: "", vervolgvraag: undefined } : { ...lezing, velden: alleenBijEigenVraag(lezing.velden, vorigOnderwerp, ctx, state.velden, !!lezing.correctie) };
     if (!verward) {
-      const vo = vervolgOpErvaring(lezing.velden, state.velden, vorigOnderwerp, invoer.tekst || "");
+      const vo = vervolgOpErvaring(lezing.velden, state.velden, vorigOnderwerp, invoer.tekst || "", !!lezing.correctie);
       lezing = { ...lezing, velden: vo.velden };
       if (vo.twijfel && !state.twijfels.includes(vo.twijfel)) state.twijfels.push(vo.twijfel);
     }
+    // Vraagversie 2: "ik wil het leren" zegt niets over ervaring. Ook als het model "geen ervaring" las, blijft het
+    // onbekend en vraagt Job ernaar (bij housekeeping: "Heb je al eens hotelkamers schoongemaakt?").
+    // Alleen als het bericht geen ervaring noemt: "Ik maak al twee jaar hotelkamers schoon en wil meer leren" is ervaring.
+    const ervaringGenoemd = HEEFT_ERVARING.test(invoer.tekst || "") || ["starter", "ervaren"].includes(String(lezing.velden.ervaringNiveau || ""));
+    if (versie2(state.velden) && !verward && vorigOnderwerp === "ervaring" && WIL_LEREN.test(invoer.tekst || "") && !EXPLICIET_GEEN.test(invoer.tekst || "") && !ervaringGenoemd) {
+      state.velden.wilLeren = true;
+      if (lezing.velden.ervaringNiveau === "geen") { const { ervaringNiveau: _g, ...rest } = lezing.velden; lezing = { ...lezing, velden: rest }; }
+      // De samenvatting van het model ("nog geen ervaring, wil het leren") gaat naar de planner en de cv-analyse;
+      // daarom staat er wat de kandidaat zei, met erbij dat de ervaring nog onbekend is.
+      const gezegd = (invoer.tekst || "").trim().replace(/\s+/g, " ").slice(0, 200);
+      lezing = { ...lezing, velden: { ...lezing.velden, ervaring: `Wil het werk leren; ervaring nog onbekend ("${gezegd}")` } };
+    }
+    // Vraagversie 2: alleen punten die bij het profiel horen, met een toegestane waarde.
+    const tegengesproken: string[] = [];
+    if (versie2(state.velden)) {
+      const ruw = lezing.velden.punten;
+      const punten = verward ? {} : geldigePunten(ctx, state.velden.punten || {}, ruw);
+      const bewijs: Record<string, string> = {};
+      // Een gelezen waarde die het bericht duidelijk tegenspreekt (Engels ja bij "Engels lukt nog niet"), komt niet in het
+      // dossier: het punt blijft open en de planner ziet de letterlijke zin. Geldt ook als het model zich vergist.
+      for (const k of Object.keys(punten)) {
+        const zin = tegenspraak(k, punten[k], invoer.tekst || "");
+        if (!zin) continue;
+        const regel = tegenspraakRegel(k, punten[k], zin);
+        if (!state.twijfels.includes(regel)) state.twijfels.push(regel);
+        tegengesproken.push(k);
+        delete punten[k];
+      }
+      // Ook wat eerder is opgeslagen: spreekt dit bericht het duidelijk tegen (een correctie die het model miste),
+      // dan staat de oude waarde niet langer als feit in het dossier, de samenvatting of op de kaart.
+      // Alleen bij een correctie of bij de vraag over dat punt: een terloopse vermelding heropent niets.
+      const opgeslagen = { ...(state.velden.punten || {}) };
+      const herzien = !!lezing.correctie || /\b(sorry|ik bedoel(de)?|eigenlijk|toch niet|toch wel|correctie|klopt niet|i mean|actually|correction)\b/i.test(invoer.tekst || "");
+      const bijPunt: Record<string, string[]> = { taal: ["engels", "nederlands"], engelsCheck: ["engels"], drieBorden: ["drieBorden"], gereden: ["gereden"], certificaat: ["certHeftruck", "certReachtruck"] };
+      const nuGevraagd = vorigOnderwerp === "functievraag" ? bijPunt[state.velden.puntGevraagd || ""] || [] : [];
+      let heropend = false;
+      for (const [k, oud] of Object.entries(opgeslagen)) {
+        if (k in punten || tegengesproken.includes(k) || !(herzien || nuGevraagd.includes(k))) continue;
+        const zin = tegenspraak(k, oud, invoer.tekst || "");
+        if (!zin) continue;
+        const regel = tegenspraakRegel(k, oud, zin, true);
+        if (!state.twijfels.includes(regel)) state.twijfels.push(regel);
+        tegengesproken.push(k);
+        delete opgeslagen[k];
+        heropend = true;
+        if (state.velden.puntBewijs) { const { [k]: _weg, ...rest } = state.velden.puntBewijs; state.velden.puntBewijs = rest; }
+      }
+      if (heropend) state.velden.punten = opgeslagen;
+      for (const k of Object.keys(punten)) if (lezing.velden.puntBewijs?.[k]) bewijs[k] = lezing.velden.puntBewijs[k];
+      // Een vrije tekst (systeem, taken) moet uit het citaat volgen. Zegt de kandidaat "Wij gebruikten Mews" en
+      // schrijft het model Opera, dan komen de woorden van de kandidaat in het dossier, niet die van het model.
+      const profielNu = profielVoor(ctx, { ...(state.velden.punten || {}), ...punten });
+      for (const k of Object.keys(punten)) {
+        const pt = profielNu?.punten.find((x) => x.sleutel === k);
+        if (pt && !pt.waarden && bewijs[k] && !waardeGedragen(punten[k], bewijs[k])) punten[k] = bewijs[k].trim().slice(0, 300);
+      }
+      lezing = { ...lezing, velden: { ...lezing.velden, punten, ...(Object.keys(bewijs).length ? { puntBewijs: bewijs } : {}) } };
+      if (!Object.keys(bewijs).length) delete lezing.velden.puntBewijs;
+      if (!Object.keys(punten).length) { delete lezing.velden.punten; delete lezing.velden.puntBewijs; }
+    } else { delete lezing.velden.punten; delete lezing.velden.puntBewijs; }
     state.velden = samenvoegen(state.velden, lezing.velden);
+    // Vraagversie 2: het antwoord op de functievraag die openstond.
+    if (versie2(state.velden) && vorigOnderwerp === "functievraag" && state.velden.puntGevraagd) {
+      const sleutel = state.velden.puntGevraagd;
+      const profiel = profielVoor(ctx, state.velden.punten);
+      const pt = sleutel === "voorkeur" ? null : profiel?.punten.find((x) => x.sleutel === sleutel);
+      const p = state.velden.punten || {};
+      // Een onduidelijk antwoord of ergernis telt als poging voor dit punt; een eigen vraag van de kandidaat niet.
+      if (verward && !lezing.eigenVraag && (invoer.tekst || "").trim()) {
+        const pogingen = { ...(state.velden.puntPogingen || {}) };
+        pogingen[sleutel] = (pogingen[sleutel] || 0) + 1;
+        state.velden.puntPogingen = pogingen;
+        if ((pogingen[sleutel] || 0) >= (pt?.maxPogingen ?? 2)) {
+          state.velden.puntenGevraagd = Array.from(new Set([...(state.velden.puntenGevraagd || []), sleutel]));
+          delete state.velden.puntGevraagd;
+        }
+      }
+      if (!verward) {
+        // Een knop, of bij een tekstpunt het antwoord zelf als de AI het niet vastlegde.
+        const knopWaarde = sleutel === "voorkeur" ? keuzeWaarde({ sleutel: "voorkeur", doel: "", vraag: { nl: "", en: "" } }, ctx, p, invoer.tekst || "")
+          : pt ? keuzeWaarde(pt, ctx, p, invoer.tekst || "") : null;
+        const jn = !knopWaarde && pt && !p[pt.vult || sleutel] ? jaNee(pt, invoer.tekst || "") : null;
+        if (knopWaarde) state.velden.punten = { ...p, ...(pt ? puntenUitKnop(pt, p, knopWaarde) : { voorkeur: knopWaarde }) };
+        else if (jn && pt) state.velden.punten = { ...p, [pt.vult || sleutel]: jn };
+        // Ruwe tekst alleen zonder AI, en alleen als het bericht op een antwoord lijkt (geen vraag, groet of klacht).
+        // Met AI geldt alleen wat het model met citaat vastlegde: "Wat verdien ik eigenlijk?" wordt nooit een systeem.
+        else if (pt && !pt.waarden && !pt.klaarAls && !p[sleutel] && lezing.bron !== "ai" && lijktAntwoord(invoer.tekst || "")) state.velden.punten = { ...p, [sleutel]: (invoer.tekst || "").trim().slice(0, 300) };
+        const pn = state.velden.punten || {};
+        const ingevuldNu = sleutel === "voorkeur" ? !!pn.voorkeur : !!pt && (pt.beantwoordAls ? pt.beantwoordAls(pn) : pt.klaarAls ? pt.klaarAls(pn) : !!pn[pt.vult || sleutel]);
+        const pogingen = { ...(state.velden.puntPogingen || {}) };
+        if (!ingevuldNu) pogingen[sleutel] = (pogingen[sleutel] || 0) + 1;
+        state.velden.puntPogingen = pogingen;
+        // Housekeeping, wie het wil leren: het antwoord op "al eens hotelkamers schoongemaakt?" komt ook in de ervaring.
+        if (sleutel === "eerderKamers" && ingevuldNu && state.velden.wilLeren) {
+          const w = state.velden.punten?.eerderKamers;
+          // De ervaring is nu bekend: "nog onbekend" verdwijnt, wat de kandidaat eerst zei blijft erbij.
+          const wilTekst = (state.velden.ervaring || "").match(/ervaring nog onbekend \("(.*?)"\)/)?.[1];
+          const leren = wilTekst ? `, wil het werk leren ("${wilTekst}")` : ", wil het werk leren";
+          state.velden.ervaring = (w === "ja" ? `Al eens hotelkamers schoongemaakt ("${(invoer.tekst || "").trim().slice(0, 150)}")${leren}` : `Nog geen hotelkamers schoongemaakt${leren}`).slice(0, 1000);
+          if (w === "nee") state.velden.ervaringNiveau = "geen";
+          // "Ja" op "Heb je al eens hotelkamers schoongemaakt?" bevestigt kamers: dan niet nog eens vragen wat iemand
+          // deed, wel wat nog relevant is (kamers per dienst, sterren).
+          if (w === "ja" && !state.velden.punten?.soort) state.velden.punten = { ...(state.velden.punten || {}), soort: "kamers" };
+        }
+        // Beantwoord, of twee keer zonder bruikbaar antwoord: klaar (dan een open punt voor het gesprek).
+        // Een tegengesproken antwoord sluit het punt ook: de kandidaat antwoordde, een collega kijkt naar de zin.
+        const tegen = !!pt && tegengesproken.includes(pt.vult || sleutel) && !(pt.beantwoordAls ? pt.beantwoordAls(pn) : false);
+        if (ingevuldNu || tegen || (pogingen[sleutel] || 0) >= (pt?.maxPogingen ?? 2)) {
+          state.velden.puntenGevraagd = Array.from(new Set([...(state.velden.puntenGevraagd || []), sleutel]));
+          delete state.velden.puntGevraagd;
+        }
+      }
+    }
+    if (versie2(state.velden) && state.velden.punten) {
+      // Het bestaande veld voor de kaart en het profiel: een leesbare samenvatting van de punten.
+      const sam = puntenSamenvatting(ctx, state.velden);
+      // Leeg (alles weer open): dan ook geen oude samenvatting op de kaart.
+      if (sam) state.velden.functievraag = sam; else delete state.velden.functievraag;
+      // Hotelfuncties: de sterren ook in het bestaande veld, zodat de kaart ze toont.
+      const st = state.velden.punten.sterren;
+      if (st === "3" || st === "4" || st === "5") state.velden.sterren = st;
+    }
     // Fase 2: vragen die door dit antwoord vervallen (sterren zonder hotelervaring en dergelijke).
     if (ctx.begrijpen) for (const o of lezing.nvt || []) vervalt(state.velden, o);
     // Barwerk spreekt voor zich: geen vraag meer wat iemand achter de bar deed.
@@ -1062,7 +1357,7 @@ function verwerkLos(
     }
     if (!verward && vorigOnderwerp === "restaurant" && !state.velden.restaurantSoort) state.velden.restaurantSoort = (invoer.tekst || "").trim().slice(0, 100) || "-";
     if (!verward && vorigOnderwerp === "hotels" && !state.velden.hotels) state.velden.hotels = (invoer.tekst || "").trim().slice(0, 300) || "-";
-    if (!verward && vorigOnderwerp === "functievraag" && state.velden.functievraag === undefined) {
+    if (!verward && !versie2(state.velden) && vorigOnderwerp === "functievraag" && state.velden.functievraag === undefined) {
       state.velden.functievraag = (invoer.tekst || "").trim() || "-";
     }
     if (!verward && vorigOnderwerp === "geldigheid" && state.velden.geldigTot === undefined) {
@@ -1081,7 +1376,16 @@ function verwerkLos(
       state.velden.doorvragen = teller;
       // Het antwoord op de doorvraag hoort bij dat veld: een eerder noodantwoord wordt weer open.
       if (dv.voor === "hotels" && state.velden.hotels && !state.velden.geenHotel) delete state.velden.hotels;
-      if (dv.voor === "functievraag") delete state.velden.functievraag;
+      if (dv.voor === "functievraag" && !versie2(state.velden)) delete state.velden.functievraag;
+      // Vraagversie 2: een doorvraag op de functievraag telt als functievraag en hoort bij hetzelfde punt.
+      if (dv.voor === "functievraag" && versie2(state.velden)) {
+        state.velden.functievragen = (state.velden.functievragen || 0) + 1;
+        const vorigPunt = (state.velden.puntenGevraagd || []).slice(-1)[0];
+        if (!state.velden.puntGevraagd && vorigPunt) {
+          state.velden.puntGevraagd = vorigPunt;
+          state.velden.puntenGevraagd = (state.velden.puntenGevraagd || []).filter((k) => k !== vorigPunt);
+        }
+      }
       state.status = "bezig";
       state.laatsteOnderwerp = dv.voor;
       berichten.push({ tekst: dv.tekst });
@@ -1094,6 +1398,14 @@ function verwerkLos(
   if (onderwerp) {
     state.status = "bezig";
     state.laatsteOnderwerp = onderwerp;
+    // Vraagversie 2: welk punt Job nu vraagt; een nieuw punt telt als functievraag.
+    if (onderwerp === "functievraag" && versie2(state.velden)) {
+      const pt = volgendPunt(ctx, state.velden);
+      if (pt && pt.sleutel !== state.velden.puntGevraagd) {
+        state.velden.puntGevraagd = pt.sleutel;
+        state.velden.functievragen = (state.velden.functievragen || 0) + 1;
+      }
+    }
     const v = vraag(onderwerp, state.taal, ctx, state.velden);
     if (onderwerp === "functievraag" && lezing?.vervolgvraag && !isHotelPad(ctx)) v.tekst = lezing.vervolgvraag;
     berichten.push(v);
@@ -1103,9 +1415,14 @@ function verwerkLos(
 
   // Alles gevraagd. Cv?
   if (!ctx.hasCv) {
-    const wasAl = vorige.status === "wacht_cv";
+    // Wachtte Job al op het cv (ook als de herinneringen daarna op rood kwamen), dan zegt hij niet opnieuw
+    // "Geen probleem!" maar wat er nog nodig is: alleen het cv. Er komen geen vragen meer.
+    const wasAl = alleenCvOpen(vorige);
     state.status = "wacht_cv";
-    if (state.velden.cvParaat === "ja") {
+    if (wasAl) {
+      const overVragen = /\bvra(ag|gen)\b|\bquestions?\b/i.test(invoer.tekst || "");
+      berichten.push({ tekst: `${overVragen ? t().cvAlleenVragen : t().cvAlleen} ${t().cvUpload}`, cvUpload: true });
+    } else if (state.velden.cvParaat === "ja") {
       berichten.push({ tekst: t().cvUpload, cvUpload: true });
     } else {
       if (!wasAl) acties.push({ soort: "cv_mail" });
@@ -1151,27 +1468,68 @@ export const EERSTE_HERINNERING_NA = 22 * UUR;
 export const TWEEDE_HERINNERING_NA = 48 * UUR;
 export const ROOD_NA = 48 * UUR;
 
-export type Herinnering = "eerste" | "tweede" | "rood";
+/**
+ * Het schema van de herinneringen. Het oude schema (22 uur, 48 uur later, 48 uur later rood zonder bericht)
+ * blijft de standaard. Het nieuwe schema (Max, 18 november 2026) heeft drie echte herinneringen: 3 uur na de
+ * laatste activiteit, 21 uur na de eerste, 48 uur na de tweede. De derde zet de aanmelding op rood.
+ * Herinneringen gaan alleen tussen 7:00 en 22:00 (Nederlandse tijd). Schakelaar JOB_HERINNERING_SCHEMA.
+ */
+export interface HerinneringSchema { eerste: number; tweede: number; derde: number; derdeBericht: boolean; venster: boolean }
+export const SCHEMA_OUD: HerinneringSchema = { eerste: EERSTE_HERINNERING_NA, tweede: TWEEDE_HERINNERING_NA, derde: ROOD_NA, derdeBericht: false, venster: false };
+export const SCHEMA_NIEUW: HerinneringSchema = { eerste: 3 * UUR, tweede: 21 * UUR, derde: 48 * UUR, derdeBericht: true, venster: true };
+/** In de testomgeving vanzelf aan, uit met JOB_HERINNERING_SCHEMA=0; elders alleen met =1. */
+export function herinneringSchema(env: { TESTOMGEVING?: string; JOB_HERINNERING_SCHEMA?: string }): HerinneringSchema {
+  const w = env.JOB_HERINNERING_SCHEMA;
+  return w === "1" || (env.TESTOMGEVING === "1" && w !== "0") ? SCHEMA_NIEUW : SCHEMA_OUD;
+}
+
+/** Herinneringen gaan alleen tussen 7:00 en 22:00 Nederlandse tijd. */
+export const VERSTUUR_VANAF_UUR = 7;
+export const VERSTUUR_TOT_UUR = 22;
+export function binnenVerstuurvenster(nu: Date): boolean {
+  const uur = Number(new Intl.DateTimeFormat("en-GB", { hour: "2-digit", hourCycle: "h23", timeZone: "Europe/Amsterdam" }).format(nu));
+  return uur >= VERSTUUR_VANAF_UUR && uur < VERSTUUR_TOT_UUR;
+}
+
+/** Zo lang staat een aanmelding op rood voordat hij automatisch naar het archief gaat. */
+export const ARCHIEF_NA_ROOD = 72 * UUR;
+/** De reden in het archief voor een aanmelding die nooit compleet werd. */
+export const ARCHIEF_REDEN_ONCOMPLEET = "aanmelding_niet_compleet";
+/** In de testomgeving vanzelf aan, uit met AANMELDING_ARCHIVEREN=0; elders alleen met =1. */
+export function aanmeldingArchiverenAan(env: { TESTOMGEVING?: string; AANMELDING_ARCHIVEREN?: string }): boolean {
+  const w = env.AANMELDING_ARCHIVEREN;
+  return w === "1" || (env.TESTOMGEVING === "1" && w !== "0");
+}
+/** Staat de aanmelding lang genoeg op rood (geen reactie na de herinneringen) om naar het archief te gaan? */
+export function archiefNodig(s: { status: string; herinneringAt: string | Date | null }, nu: Date): boolean {
+  if (s.status !== "geen_reactie" || !s.herinneringAt) return false;
+  return nu.getTime() - new Date(s.herinneringAt).getTime() >= ARCHIEF_NA_ROOD;
+}
+
+export type Herinnering = "eerste" | "tweede" | "derde" | "rood";
 
 /** Welke herinnering is nu aan de beurt? Alleen voor gesprekken die op de kandidaat wachten. */
-export function herinneringNodig(s: JobState, nu: Date): Herinnering | null {
+export function herinneringNodig(s: JobState, nu: Date, schema: HerinneringSchema = SCHEMA_OUD): Herinnering | null {
   if (s.status !== "bezig" && s.status !== "wacht_cv") return null;
   if (s.velden?.herinneringenUit) return null;
   const sinds = (iso: string | null) => (iso ? nu.getTime() - new Date(iso).getTime() : 0);
-  if (s.herinneringen === 0 && sinds(s.laatsteActiviteitAt) >= EERSTE_HERINNERING_NA) return "eerste";
-  if (s.herinneringen === 1 && sinds(s.herinneringAt) >= TWEEDE_HERINNERING_NA) return "tweede";
-  if (s.herinneringen === 2 && sinds(s.herinneringAt) >= ROOD_NA) return "rood";
+  if (s.herinneringen === 0 && sinds(s.laatsteActiviteitAt) >= schema.eerste) return "eerste";
+  if (s.herinneringen === 1 && sinds(s.herinneringAt) >= schema.tweede) return "tweede";
+  if (s.herinneringen === 2 && sinds(s.herinneringAt) >= schema.derde) return schema.derdeBericht ? "derde" : "rood";
   return null;
 }
 
 /**
  * Uitgenodigd, maar nog geen moment gekozen: een herinnering na 24 uur en een
  * tweede na nog eens 48 uur. Daarna niets meer; Kandidaten kleurt het geel.
+ * Met schakelaar KANDIDATEN_AFSPRAKEN (`max` = 3): een derde na nog eens 48 uur.
+ * Daarna blijft de kandidaat oranje staan, met de volgende stap "bel hem of haar".
  */
-export function planHerinneringNodig(s: JobState, nu: Date): boolean {
-  if (s.status !== "plannen" || s.herinneringen >= 2 || s.velden?.herinneringenUit) return false;
+export function planHerinneringNodig(s: JobState, nu: Date, max = 2): boolean {
+  if (s.status !== "plannen" || s.herinneringen >= max || s.velden?.herinneringenUit) return false;
   const vanaf = s.herinneringen === 0 ? s.laatsteActiviteitAt : s.herinneringAt;
-  const wacht = s.herinneringen === 0 ? EERSTE_HERINNERING_NA + 2 * 3600 * 1000 : TWEEDE_HERINNERING_NA;
+  // Onveranderd: 24 uur en daarna 48 uur (de constanten hierboven zijn alleen voor de aanmelding).
+  const wacht = s.herinneringen === 0 ? 24 * UUR : 48 * UUR;
   return !!vanaf && nu.getTime() - new Date(vanaf).getTime() >= wacht;
 }
 
@@ -1180,11 +1538,13 @@ export function planHerinneringNodig(s: JobState, nu: Date): boolean {
  * koos (een collega zoekt samen een moment), of een moment dat intussen bezet is (de lijst
  * komt opnieuw). Een vrij moment boekt de service zelf.
  */
+/** De twijfel die bij "geen moment dat past" hoort; Kandidaten leest daar rood uit af. */
+export const ANDERE_TIJDEN_TWIJFEL = "Kandidaat vond geen moment dat past.";
 export function momentAntwoord(s: JobState, keuze: "geen" | "bezet", nu: Date, afspraakBlijft = false): Resultaat {
   const state: JobState = { ...s, twijfels: [...s.twijfels], laatsteInkomendAt: nu.toISOString(), laatsteActiviteitAt: nu.toISOString(), herinneringen: 0, herinneringAt: null };
   if (keuze === "bezet") return { state, berichten: [{ tekst: T[s.taal].momentBezet, planning: true }], acties: [] };
   // Bij verzetten blijft de oude afspraak staan tot er een nieuwe is.
-  const reden = afspraakBlijft ? "Kandidaat wil verzetten maar vond geen moment dat past." : "Kandidaat vond geen moment dat past.";
+  const reden = afspraakBlijft ? "Kandidaat wil verzetten maar vond geen moment dat past." : ANDERE_TIJDEN_TWIJFEL;
   state.status = afspraakBlijft ? "gepland" : "planner";
   if (!state.twijfels.includes(reden)) state.twijfels.push(reden);
   return { state, berichten: [{ tekst: afspraakBlijft ? T[s.taal].geenMomentAfspraakBlijft : T[s.taal].geenMomentPast }], acties: [{ soort: "planner", reden }] };
@@ -1195,27 +1555,49 @@ export function planHerinnering(s: JobState, ctx: JobContext, nu: Date): Resulta
   return { state, berichten: [{ tekst: T[s.taal].planHerinnering(ctx.voornaam), planning: true }], acties: [] };
 }
 
+/**
+ * Zijn alle vragen beantwoord en ontbreekt alleen het cv nog? Dat is zo in "wacht_cv", en ook als de
+ * herinneringen daarna op rood kwamen: tijdens de vragen staat er altijd een open onderwerp.
+ */
+export function alleenCvOpen(s: { status: string; laatsteOnderwerp?: string | null }): boolean {
+  return s.status === "wacht_cv" || (s.status === "geen_reactie" && !s.laatsteOnderwerp);
+}
+
 export function herinnering(s: JobState, ctx: JobContext, soort: Herinnering, nu: Date): Resultaat {
   const state: JobState = { ...s, herinneringAt: nu.toISOString() };
   const t = T[s.taal];
+  // Alleen het cv ontbreekt nog: de herinnering gaat over het cv, zonder knoppen. De planner ziet dat ook.
+  const cv = alleenCvOpen(s);
+  const cvBericht = (kop: string): Uitgaand => ({ tekst: `${kop} ${t.cvUpload}`, cvUpload: true });
+  const stand = cv ? "Alle vragen zijn beantwoord, alleen het cv ontbreekt. " : "";
   if (soort === "rood") {
     state.status = "geen_reactie";
     state.herinneringen = 3;
-    return { state, berichten: [], acties: [{ soort: "planner", reden: "Geen reactie na twee herinneringen. Kies: bellen, nog een bericht of laten rusten." }] };
+    return { state, berichten: [], acties: [{ soort: "planner", reden: `${stand}Geen reactie na twee herinneringen. Kies: bellen, nog een bericht of laten rusten.` }] };
+  }
+  if (soort === "derde") {
+    state.status = "geen_reactie";
+    state.herinneringen = 3;
+    return {
+      state,
+      berichten: [cv ? cvBericht(t.herinneringCv3(ctx.voornaam)) : { tekst: t.herinnering3(ctx.voornaam), keuzes: t.herinneringKeuzes }],
+      acties: [{ soort: "planner", reden: `${stand}Geen reactie na drie herinneringen. Kies: bellen, nog een bericht of laten rusten. Na 3 dagen gaat de aanmelding automatisch naar het archief.` }],
+    };
   }
   state.herinneringen = soort === "eerste" ? 1 : 2;
+  if (cv) return { state, berichten: [cvBericht(soort === "eerste" ? t.herinneringCv1(ctx.voornaam) : t.herinneringCv2(ctx.voornaam))], acties: [] };
   const tekst = soort === "eerste" ? t.herinnering1(ctx.voornaam) : t.herinnering2(ctx.voornaam);
   return { state, berichten: [{ tekst, keuzes: t.herinneringKeuzes }], acties: [] };
 }
 
 // ─── Velden naar het kandidaatprofiel ────────────────────────────────────────
 
-const DIENSTEN_TEKST: Record<Diensten, string> = { "1-2": "1 tot 2 diensten per week", "3-4": "3 tot 4 diensten per week", "5+": "5 of meer diensten per week" };
+export const DIENSTEN_TEKST: Record<Diensten, string> = { "1-2": "1 tot 2 diensten per week", "3-4": "3 tot 4 diensten per week", "5+": "5 of meer diensten per week" };
 /** Leesbare tekst voor de planner (kaart, profiel). */
 export const WERKMOMENT_TEKST: Record<Werkmoment, { nl: string; en: string }> = {
   doordeweeks: { nl: "Doordeweeks", en: "Weekdays" },
   avond_weekend: { nl: "Avond en weekend", en: "Evenings and weekends" },
-  flexibel: { nl: "Wanneer nodig", en: "Whenever needed" },
+  flexibel: { nl: "Flexibel", en: "Flexible" },
 };
 export const STERREN_TEKST: Record<Sterren, { nl: string; en: string }> = {
   "3": { nl: "3 sterren of minder", en: "3 stars or fewer" },
@@ -1240,7 +1622,9 @@ export function samenvatting(v: JobVelden, ctx: JobContext, taal: JobTaal = "nl"
   if (v.diensten) delen.push(taal === "nl" ? DIENSTEN_TEKST[v.diensten] : { "1-2": "1 to 2 shifts a week", "3-4": "3 to 4 shifts a week", "5+": "5 or more shifts a week" }[v.diensten]);
   if (v.werkgebied) delen.push(v.werkgebied);
   if (v.werkmoment) delen.push(WERKMOMENT_TEKST[v.werkmoment][taal].toLowerCase());
+  else if (v.werkmomentTekst) delen.push(v.werkmomentTekst);
   if (v.startdatum) delen.push(taal === "nl" ? `beginnen: ${STARTDATUM_TEKST[v.startdatum].nl.toLowerCase()}` : `start: ${STARTDATUM_TEKST[v.startdatum].en.toLowerCase()}`);
+  else if (v.startdatumTekst) delen.push(taal === "nl" ? `beginnen: ${v.startdatumTekst}` : `start: ${v.startdatumTekst}`);
   return delen.join(" · ");
 }
 
@@ -1252,10 +1636,14 @@ export function profielVelden(v: JobVelden): Record<string, string> {
   const uit: Record<string, string> = {};
   if (v.ervaring) {
     const hotel = [v.hotels && v.hotels !== "-" ? `Hotels: ${v.hotels}` : "", v.sterren ? `beste hotel ${STERREN_TEKST[v.sterren].nl}` : ""].filter(Boolean).join(", ");
-    uit.previousExperience = (hotel ? `${v.ervaring}. ${hotel}` : v.ervaring).slice(0, 2000);
+    const functie = versie2(v) && v.functievraag && v.functievraag !== "-" ? v.functievraag : "";
+    uit.previousExperience = [hotel ? `${v.ervaring}. ${hotel}` : v.ervaring, functie].filter(Boolean).join(". ").slice(0, 2000);
   }
-  const beschikbaar = [v.diensten ? DIENSTEN_TEKST[v.diensten] : "", v.werkmoment ? WERKMOMENT_TEKST[v.werkmoment].nl.toLowerCase() : ""].filter(Boolean).join(", ");
+  const beschikbaar = [v.diensten ? DIENSTEN_TEKST[v.diensten] : "", v.werkmoment ? WERKMOMENT_TEKST[v.werkmoment].nl.toLowerCase() : v.werkmomentTekst || "", v.startdatumTekst ? `beginnen: ${v.startdatumTekst}` : ""].filter(Boolean).join(", ");
   if (beschikbaar) uit.availability = beschikbaar;
-  if (v.talen) uit.language = v.talen.slice(0, 500);
+  // Vraagversie 2: taal voor gastcontact zoals de kandidaat het vertelde (front office, host).
+  const gast = [v.punten?.engels ? `Engels voor gastcontact: ${v.punten.engels}` : "", v.punten?.nederlands ? `Nederlands voor gastcontact: ${v.punten.nederlands}` : ""].filter(Boolean).join(", ");
+  const taal = [v.talen || "", gast ? `${gast} (door kandidaat verteld)` : ""].filter(Boolean).join(". ");
+  if (taal) uit.language = taal.slice(0, 500);
   return uit;
 }

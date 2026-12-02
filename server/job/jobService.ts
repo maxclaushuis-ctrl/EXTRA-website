@@ -22,28 +22,32 @@
 import { matchAan } from "./cvAnalyse";
 import { functieVan, isLabel, type AanmeldLabel } from "@shared/aanmeldLabels";
 import { randomBytes } from "crypto";
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNull, like, sql } from "drizzle-orm";
 import { db } from "../db";
 import { storage } from "../storage";
-import { candidates, jobAfspraken, jobBerichten, jobGesprekken, jobInterviewers, type JobGesprek } from "@shared/schema";
-import { planHerinneringNodig, planHerinnering, bestandTijdensVragen, spraakBericht, vraag,
-  ervaringWerk, cvAfrondingTekst, momentAntwoord, functieLabel, herinnering, herinneringNodig, herkenCommando, profielVelden, samenvatting, start, teksten, verwerk,
+import { adminNotifications, candidates, jobAfspraken, jobBerichten, jobGesprekken, jobInterviewers, vacancyPosts, type JobGesprek } from "@shared/schema";
+import { loonLabel } from "@shared/vacatureWeergave";
+import { agendaKnopAan, bevestigingWhatsapp, planHerinneringNodig, planHerinnering, bestandTijdensVragen, spraakBericht, vraag,
+  alleenCvOpen, ervaringWerkVoor, cvAfrondingTekst, momentAntwoord, functieLabel, herinnering, herinneringNodig, herinneringSchema, binnenVerstuurvenster, herkenCommando, profielVelden, samenvatting, start, teksten, verwerk,
   type Actie, type JobContext, type Onderwerp, type JobState, type JobStatus, type JobTaal, type Uitgaand,
 } from "@shared/jobRegels";
 import {
-  afspraakHerinneringNodig, amsterdam, dagTekst, gekozenMoment, momentenLijst, momentGeldig, STANDAARD_INTERVIEWERS, vrijeMomenten,
+  afspraakHerinneringNodig, afsprakenAan, agenda, amsterdam, DAGEN_VOORUIT, dagTekst, gekozenMoment, momentenLijst, momentGeldig, STANDAARD_INTERVIEWERS, voorloopUur, vrijeMomenten,
   type Bezet, type LijstSectie, type Interviewer, type Moment,
 } from "@shared/jobPlanning";
+import { geenTijd, gekozenVoorkeur, plannerAanbodTekst, sleutel as momentSleutel, voorkeurAntwoord, VOORKEUR_KNOP, type Vervolg } from "@shared/andereTijden";
 import { begrijpenAan, formulerenAan, lees } from "./jobAi";
 import { filterPrivacy, privacyMelding, type PrivacyUitkomst } from "@shared/jobPrivacy";
 import { geenDubbelBericht, zonderHerhaling } from "@shared/jobHerhaling";
 import { Bundelaar, type Deel } from "@shared/jobBundel";
 import { landcodes, starttaal } from "@shared/jobTaal";
 import { beurtAan, echteAi, verwerkBeurt } from "./jobBeurt";
+import { gesprekAan, gesprekModel } from "@shared/jobGesprek";
 import { brancheVan, isAfwas, ingangBranche } from "@shared/sollicitantRegels";
-import { knopTitel, whatsappKnoppen, keuzeUitNummer } from "@shared/jobWhatsapp";
+import { knopTitel, whatsappKnoppen, keuzeUitNummer, cvInstructieWhatsapp } from "@shared/jobWhatsapp";
 export { knopTitel, whatsappKnoppen, keuzeUitNummer };
 import { stuurBevestigingsmail, stuurHerinneringsmail, stuurStartmail, stuurCvMail } from "./jobMails";
+import { agendaBezet, agendaStatus, agendaSync, staatInAgenda } from "./jobAgenda";
 
 export function jobAan(): boolean {
   return process.env.JOB_ENABLED === "1";
@@ -90,8 +94,8 @@ export function gesprekLink(token: string, extra = ""): string {
 /** De sjablonen die Job mag gebruiken: een Secret, of het eigen sjabloon zodra Meta het goedkeurde (jobSjablonen.ts). */
 async function SJABLONEN() {
   const { sjabloonNaam } = await import("./jobSjablonen");
-  const [start, herinnering, afspraak] = await Promise.all([sjabloonNaam("start"), sjabloonNaam("herinnering"), sjabloonNaam("afspraak")]);
-  return { start, herinnering, afspraak };
+  const [start, herinnering, afspraak, uitnodiging] = await Promise.all([sjabloonNaam("start"), sjabloonNaam("herinnering"), sjabloonNaam("afspraak"), sjabloonNaam("uitnodiging")]);
+  return { start, herinnering, afspraak, uitnodiging };
 }
 
 async function whatsappKlaar(): Promise<boolean> {
@@ -112,7 +116,7 @@ export async function jobStatus() {
     handmatigStarten: magHandmatigStarten(),
     ai: aiBeschikbaar(),
     whatsapp: await whatsappKlaar(),
-    sjablonen: { start: !!s.start, herinnering: !!s.herinnering, afspraak: !!s.afspraak },
+    sjablonen: { start: !!s.start, herinnering: !!s.herinnering, afspraak: !!s.afspraak, uitnodiging: !!s.uitnodiging },
   };
 }
 
@@ -218,6 +222,31 @@ function functieNaamVan(c: { functieEersteKeus?: string | null; bronDetails?: un
   const MET_LIDWOORD: Record<string, { nl: string; en: string }> = { bar: { nl: "de bar", en: "the bar" }, keuken: { nl: "de keuken", en: "the kitchen" }, afwas: { nl: "de afwas", en: "dishwashing" } };
   return MET_LIDWOORD[c.functieEersteKeus] || { nl: klein(f.nl), en: klein(f.en) };
 }
+/** Vraagversie 2, de functievragen per functie: in de testomgeving vanzelf aan, uit met =0; elders alleen met JOB_FUNCTIEVRAGEN=1. */
+export function functievragenAan(): boolean {
+  const w = process.env.JOB_FUNCTIEVRAGEN;
+  return w === "1" || (process.env.TESTOMGEVING === "1" && w !== "0");
+}
+/** Alle gekozen functies met hun naam (events, meer dan één); anders undefined. */
+function gekozenFuncties(c: { bronDetails?: unknown }): { code: string; nl: string; en: string }[] | undefined {
+  const b = c.bronDetails && typeof c.bronDetails === "object" ? (c.bronDetails as Record<string, unknown>) : {};
+  const label = ingangLabel(c.bronDetails);
+  if (!label || !Array.isArray(b.functies) || b.functies.length < 2) return undefined;
+  const uit = (b.functies as unknown[]).filter((x): x is string => typeof x === "string").map((code) => {
+    const f = functieVan(code, label);
+    return f ? { code, nl: f.nl, en: f.en } : null;
+  }).filter((x): x is { code: string; nl: string; en: string } => !!x);
+  return uit.length > 1 ? uit : undefined;
+}
+/** Het loon van de vacature waaraan de aanmelding gekoppeld is (bron_details.vacature), zoals op de vacature. */
+async function vacatureLoon(bron: unknown): Promise<string | undefined> {
+  const slug = bron && typeof bron === "object" ? (bron as Record<string, unknown>).vacature : null;
+  if (typeof slug !== "string" || !slug.trim()) return undefined;
+  try {
+    const [v] = await db.select({ salaryMin: vacancyPosts.salaryMin }).from(vacancyPosts).where(eq(vacancyPosts.slug, slug.trim())).limit(1);
+    return loonLabel(v?.salaryMin ?? null) ?? undefined;
+  } catch { return undefined; }
+}
 /** Meer dan één functie aangevinkt op het formulier (events). */
 function meerFunctiesGekozen(bron: unknown): boolean {
   const f = bron && typeof bron === "object" ? (bron as Record<string, unknown>).functies : null;
@@ -244,6 +273,10 @@ async function context(candidateId: number, taal: JobTaal): Promise<JobContext |
     cvVragen: matchAan(),
     begrijpen: begrijpenAan(),
     meerFuncties: meerFunctiesGekozen(c.bronDetails),
+    functieCode: c.functieEersteKeus || undefined,
+    functies: gekozenFuncties(c),
+    vraagversie2: functievragenAan(),
+    vacatureLoon: await vacatureLoon(c.bronDetails),
   };
 }
 
@@ -263,7 +296,8 @@ export function whatsappTekst(b: Uitgaand, token: string, taal: JobTaal, metKnop
   const t = teksten(taal);
   let tekst = b.tekst;
   // Het cv komt in WhatsApp zelf binnen (pdf of Word via de paperclip), zonder link naar het webgesprek.
-  if (b.cvUpload) tekst = b.tekst === t.cvUpload ? t.cvUploadWa : b.tekst === t.cvLater ? t.cvLaterWa : b.tekst;
+  // Ook met iets ervoor (een bevestiging of het antwoord op een vraag): alleen de instructie wordt de WhatsApp-versie.
+  if (b.cvUpload) tekst = cvInstructieWhatsapp(b.tekst, t);
   if (b.planning) {
     if (b.tekst === t.plannen) tekst = t.plannenWa(gesprekLink(token, "&plannen=1"));
     else if (b.tekst === t.verzetten) tekst = t.verzettenWa(gesprekLink(token, "&plannen=1"));
@@ -284,7 +318,14 @@ async function isTestkandidaat(candidateId: number): Promise<boolean> {
 async function stuurJobBericht(candidateId: number, telefoon: string, b: Uitgaand, token: string, taal: JobTaal): Promise<boolean> {
   // Plannen gebeurt in WhatsApp zelf: een keuzelijst met vrije momenten. Lukt dat niet
   // (geen vrije momenten of de lijst komt niet aan), dan de tekst met de planlink.
-  if (b.planning) {
+  // Een linkknop ("Zet in agenda"): lukt dat niet, dan de link gewoon in de tekst.
+  if (b.link) {
+    if (await verstuurWhatsappLink(candidateId, telefoon, b.tekst, b.link.tekst, b.link.url)) return true;
+    return verstuurWhatsappTekst(candidateId, telefoon, `${b.tekst}\n\n${b.link.tekst}: ${b.link.url}`);
+  }
+  // Een eigen keuzelijst (nieuwe momenten, of "Wat past je beter?"): lukt versturen niet, dan valt het terug op tekst.
+  if (b.lijst?.length && await verstuurWhatsappLijst(candidateId, telefoon, b.tekst, b.planning ? teksten(taal).momentKnop : VOORKEUR_KNOP[taal], b.lijst)) return true;
+  if (b.planning && !b.lijst) {
     const secties = momentenLijst(await momenten().catch(() => [] as Moment[]), taal);
     if (secties.length && await verstuurWhatsappLijst(candidateId, telefoon, b.tekst, teksten(taal).momentKnop, secties)) return true;
   }
@@ -321,6 +362,30 @@ async function verstuurWhatsappTekst(candidateId: number, telefoon: string, teks
     return r.ok;
   } catch (e: any) {
     console.warn("[Job] WhatsApp versturen mislukt:", e?.message || e);
+    return false;
+  }
+}
+
+async function verstuurWhatsappLink(candidateId: number, telefoon: string, tekst: string, knop: string, url: string): Promise<boolean> {
+  try {
+    telefoon = await inboxNummer(telefoon);
+    const waProvider = await import("../whatsapp/provider");
+    const waStorage = await import("../whatsapp/storage");
+    if (!waProvider.isSendConfigured()) return false;
+    if (await isTestkandidaat(candidateId)) { console.log(`[Job] kandidaat ${candidateId} is fictief (testdata), geen WhatsApp`); return false; }
+    const match = await waStorage.resolveAndUpsertConversation({ phoneNumber: telefoon, inbound: false, bodyPreview: tekst, at: new Date() });
+    const dbId = await waStorage.insertOutboundQueued({
+      direction: "outbound", fromNumber: "extra", toNumber: telefoon, messageType: "interactive",
+      body: `${tekst}\n\n[${knop}]`,
+      candidateId: match.candidateId ?? candidateId, prospectContactId: match.prospectContactId, matchCategory: match.category,
+      sentByUserId: null, rawPayload: { type: "interactive", cta: { knop, url }, text: { body: tekst }, to: telefoon, job: true },
+    } as any);
+    const r = await waProvider.sendCtaUrl(telefoon, tekst, knop, url);
+    await waStorage.updateOutboundResult(dbId, r.ok ? { waMessageId: r.waMessageId ?? null, status: "sent" } : { status: "failed", errorCode: r.errorCode ?? null, errorMessage: r.errorMessage ?? null });
+    if (!r.ok) console.warn(`[Job] linkknop naar kandidaat ${candidateId} mislukt: ${r.errorMessage}`);
+    return r.ok;
+  } catch (e: any) {
+    console.warn("[Job] linkknop versturen mislukt:", e?.message || e);
     return false;
   }
 }
@@ -376,7 +441,7 @@ async function verstuurSjabloon(candidateId: number, telefoon: string, naam: str
 }
 
 /** Een sjabloon in de gesprekstaal; niet goedgekeurd in het Engels, dan het Nederlandse (gelogd). */
-async function verstuurSjabloonInTaal(candidateId: number, telefoon: string, soort: "herinnering" | "afspraak", taal: JobTaal, parameters: string[], tekstVoorInbox: string): Promise<boolean> {
+async function verstuurSjabloonInTaal(candidateId: number, telefoon: string, soort: "herinnering" | "afspraak" | "uitnodiging", taal: JobTaal, parameters: string[], tekstVoorInbox: string): Promise<boolean> {
   const { sjabloonVoor } = await import("./jobSjablonen");
   const k = await sjabloonVoor(soort, taal).catch(() => null);
   if (!k) return false;
@@ -393,6 +458,18 @@ function binnenVenster(s: JobState, nu: Date): boolean {
  * ookNaStop: de kandidaat schreef zelf na STOP. Job mag dan antwoorden (binnen
  * het venster van 24 uur), ook al staat de WhatsApp-toestemming nog op opt_out.
  */
+/** Wat Job antwoordt als een kandidaat andere tijden wil (shared/andereTijden.ts), als gewoon resultaat van een beurt. */
+function vervolgResultaat(s: JobState, v: Vervolg, nu: Date): ReturnType<typeof verwerk> {
+  if (v.soort === "planner") return momentAntwoord({ ...s, velden: { ...s.velden, andereTijden: v.staat } }, "geen", nu, false);
+  const state: JobState = {
+    ...s, velden: { ...s.velden, andereTijden: v.staat }, laatsteInkomendAt: nu.toISOString(), laatsteActiviteitAt: nu.toISOString(), herinneringen: 0, herinneringAt: null,
+  };
+  if (v.soort === "vraag") {
+    return { state, berichten: [{ tekst: v.tekst, lijst: v.lijst, keuzes: v.lijst.flatMap((x) => x.rijen.map((rij) => rij.titel)) }], acties: [] };
+  }
+  return { state, berichten: [{ tekst: v.tekst, planning: true, lijst: momentenLijst(v.momenten, s.taal) }], acties: [] };
+}
+
 async function bewaarEnVerstuur(g: JobGesprek, s: JobState, berichten: Uitgaand[], nu: Date, ookNaStop = false) {
   const c = g.kanaal === "whatsapp" ? await kandidaat(g.candidateId) : null;
   for (const b of berichten) {
@@ -460,7 +537,9 @@ async function meldPlanner(candidateId: number, reden: string) {
   }
 }
 
-async function voerUit(g: JobGesprek, s: JobState, acties: Actie[]) {
+/** Voert de acties uit. Geeft terug of de cv-mail echt verstuurd is (null als er geen cv-mail bij zat). */
+async function voerUit(g: JobGesprek, s: JobState, acties: Actie[]): Promise<{ cvMail: boolean | null }> {
+  let cvMail: boolean | null = null;
   for (const a of acties) {
     if (a.soort === "planner" || a.soort === "nogo") await meldPlanner(g.candidateId, a.reden);
     if (a.soort === "profiel") {
@@ -494,10 +573,12 @@ async function voerUit(g: JobGesprek, s: JobState, acties: Actie[]) {
       const c = await kandidaat(g.candidateId);
       // Kreeg de kandidaat al de cv-mail van de aanmeldflow, dan geen tweede.
       if (c?.email && !c.cvReminderSentAt) {
-        stuurCvMail({ voornaam: c.firstName, email: c.email, functie: c.functionType, taal: s.taal, gesprekToken: g.token }).catch(() => {});
-      }
+        // Afwachten: Job zegt alleen dat er een mail is als die echt verstuurd is.
+        cvMail = await stuurCvMail({ voornaam: c.firstName, email: c.email, functie: c.functionType, taal: s.taal, gesprekToken: g.token }).then((x) => x !== false).catch(() => false);
+      } else cvMail = !!c?.cvReminderSentAt;
     }
   }
+  return { cvMail };
 }
 
 // ─── Starten ─────────────────────────────────────────────────────────────────
@@ -553,7 +634,7 @@ export async function startGesprek(candidateId: number, opties: { voorkeur?: "wh
     const eersteVraag = r.berichten[r.berichten.length - 1].tekst;
     const { startParameters } = await import("./jobSjablonen");
     const ok = await verstuurSjabloon(candidateId, waNummer(c), sjabloon, taal,
-      startParameters(sjabloon, c.firstName, ctx.meerFuncties ? (taal === "en" ? "work at EXTRA" : "werk bij EXTRA") : functieLabel(c.functionType, taal), eersteVraag, ervaringWerk(ctx.functie, taal), ctx.functie, taal),
+      startParameters(sjabloon, c.firstName, ctx.meerFuncties ? (taal === "en" ? "work at EXTRA" : "werk bij EXTRA") : functieLabel(c.functionType, taal), eersteVraag, ervaringWerkVoor(ctx, taal, r.state.velden), ctx.functie, taal),
       `${r.berichten[0].tekst}\n\n${eersteVraag}`);
     if (!ok) {
       await db.update(jobGesprekken).set({ kanaal: "web" }).where(eq(jobGesprekken.id, g.id));
@@ -643,7 +724,7 @@ export async function verwerkBericht(g: JobGesprek, invoer: { tekst?: string; de
   }
   const gevuld = delen.filter(Boolean);
   // Meerdere berichten: een commando (MENS, VERZETTEN, ...) gaat voor, anders alles samen.
-  let tekst = gevuld.length > 1 ? (gevuld.find((d) => herkenCommando(d, s.laatsteOnderwerp)) || gevuld.join("\n")) : (gevuld[0] || "");
+  let tekst = gevuld.length > 1 ? (gevuld.find((d) => herkenCommando(d, s.laatsteOnderwerp, s.velden.puntGevraagd)) || gevuld.join("\n")) : (gevuld[0] || "");
   const privacy: PrivacyUitkomst | null = gevonden.size ? { tekst, gevonden: Array.from(gevonden), leeg: allesLeeg } : null;
   if (privacy) console.log(`[Job] privacyfilter: ${privacy.gevonden.join(", ")} weggelaten (gesprek ${g.id})`);
   if (gevuld.length > 1) for (const d of gevuld) await bewaarInkomend(g, d, null, invoer.kanaal);
@@ -659,13 +740,28 @@ export async function verwerkBericht(g: JobGesprek, invoer: { tekst?: string; de
 
   // Een moment uit de WhatsApp-keuzelijst: meteen boeken, de bevestiging komt in WhatsApp.
   let planKeuze: ReturnType<typeof gekozenMoment> = null;
-  if (tekst && g.kanaal === "whatsapp" && s.status === "plannen" && !invoer.cvOntvangen && !herkenCommando(tekst, s.laatsteOnderwerp)) {
+  // Andere tijden (KANDIDATEN_AFSPRAKEN): de kandidaat kiest "Geen tijd die past", Job vraagt wat beter past en zoekt nieuwe momenten.
+  let vervolg: Vervolg | null = null;
+  // De knop "Kies een moment" van het uitnodigingssjabloon: Job stuurt nu de keuzelijst.
+  let kiesMoment = false;
+  if (tekst && g.kanaal === "whatsapp" && s.status === "plannen" && !invoer.cvOntvangen && !herkenCommando(tekst, s.laatsteOnderwerp, s.velden.puntGevraagd)) {
     const ms = await momenten();
+    kiesMoment = gevuld.some((d) => ["kies een moment", "choose a moment"].includes(d.trim().toLowerCase()));
     for (const d of gevuld) planKeuze = gekozenMoment(d, ms) ?? planKeuze;
     if (planKeuze && typeof planKeuze === "object") {
       const uit = await boek({ ...g, laatsteInkomendAt: nu, laatsteActiviteitAt: nu } as JobGesprek, planKeuze);
       if (uit.ok) return { ok: true, status: "gepland", berichten: uit.berichten };
       planKeuze = "bezet";
+    } else if (afsprakenAan(process.env)) {
+      const at = s.velden.andereTijden;
+      if (!planKeuze && at?.wacht) {
+        let v: ReturnType<typeof gekozenVoorkeur> = null;
+        for (const d of gevuld) v = gekozenVoorkeur(d) ?? v;
+        if (v) vervolg = voorkeurAntwoord(at, v, ms, s.taal);
+      } else if (planKeuze === "geen" && !(await actieveAfspraak(g.candidateId))) {
+        const getoond = momentenLijst(ms, s.taal).flatMap((x) => x.rijen.map((rij) => rij.id.replace(/^moment:/, ""))).filter((id) => id !== "geen");
+        vervolg = geenTijd(at, getoond, s.taal);
+      }
     }
   }
 
@@ -676,16 +772,20 @@ export async function verwerkBericht(g: JobGesprek, invoer: { tekst?: string; de
     // Alleen gevoelige gegevens: niets uitlezen, de open vraag blijft staan.
     const herhaal = s.status === "bezig" && s.laatsteOnderwerp ? [vraag(s.laatsteOnderwerp, s.taal, ctx, s.velden)] : [];
     r = { state: { ...s, laatsteInkomendAt: nu.toISOString(), laatsteActiviteitAt: nu.toISOString(), herinneringen: 0, herinneringAt: null }, berichten: herhaal, acties: [] };
+  } else if (kiesMoment) {
+    r = { state: { ...s, laatsteInkomendAt: nu.toISOString(), laatsteActiviteitAt: nu.toISOString(), herinneringen: 0, herinneringAt: null }, berichten: [{ tekst: teksten(s.taal).planHerinnering(ctx.voornaam), planning: true }], acties: [] };
+  } else if (vervolg) {
+    r = vervolgResultaat(s, vervolg, nu);
   } else if (planKeuze === "geen" || planKeuze === "bezet") {
     r = momentAntwoord(s, planKeuze, nu, planKeuze === "geen" && !!(await actieveAfspraak(g.candidateId)));
-  } else if (beurtAan() && tekst && !invoer.cvOntvangen) {
+  } else if ((beurtAan() || gesprekAan(process.env)) && tekst && !invoer.cvOntvangen) {
     // Job 4: één beurt die het hele bericht begrijpt; de vaste regels bewaken wat er mag (jobBeurt.ts).
     const gesprek = await gesprekVoorAi(g.id, tekst, 24);
-    const uit = await verwerkBeurt({ state: s, ctx, tekst, laatsteVraag: gesprek.laatsteVraag, geschiedenis: gesprek.geschiedenis, nu, ai: echteAi() });
+    const uit = await verwerkBeurt({ state: s, ctx, tekst, laatsteVraag: gesprek.laatsteVraag, geschiedenis: gesprek.geschiedenis, nu, ai: gesprekAan(process.env) ? echteAi(gesprekModel(process.env)) : echteAi() });
     r = uit.r;
     console.log(`[Job] beurt gesprek ${g.id}: ${uit.bron}${uit.beurt ? ` ${uit.beurt.soorten.join("+")} velden=${Object.keys(uit.beurt.velden).join(",") || "-"}` : ""}${uit.gebruikt ? ` reactie=${uit.gebruikt.reactie} vraag=${uit.gebruikt.vraag} kennis=${uit.gebruikt.kennis ?? "-"}` : ""}${uit.ai ? ` ${uit.ai.model} ${uit.ai.ms}ms` : ""}`);
   } else {
-    const leesbaar = tekst && wachtOpKandidaat && !herkenCommando(tekst, s.laatsteOnderwerp);
+    const leesbaar = tekst && wachtOpKandidaat && !herkenCommando(tekst, s.laatsteOnderwerp, s.velden.puntGevraagd);
     const gesprek = tekst ? await gesprekVoorAi(g.id, tekst) : null;
     const lezing = leesbaar ? await lees(tekst, s.laatsteOnderwerp, ctx, s.velden, s.taal, ctx.begrijpen && gesprek ? gesprek : undefined) : null;
     r = verwerk(s, ctx, { tekst, cvOntvangen: invoer.cvOntvangen }, lezing, nu);
@@ -701,7 +801,12 @@ export async function verwerkBericht(g: JobGesprek, invoer: { tekst?: string; de
 
   const klaar = ["plannen", "planner", "gepland"].includes(s.status) && !g.afgerondAt;
   await bewaarState(g.id, s, klaar ? { afgerondAt: nu } : {});
-  await voerUit(g, s, r.acties);
+  const uitgevoerd = await voerUit(g, s, r.acties);
+  // Lukte de cv-mail niet (of is er geen e-mailadres), dan zegt Job ook niet dat hij er een stuurde.
+  if (uitgevoerd.cvMail === false) {
+    const t = teksten(s.taal);
+    r = { ...r, berichten: r.berichten.map((b) => (b.tekst === t.cvLater ? { ...b, tekst: t.cvLaterZonderMail } : b)) };
+  }
   await bewaarEnVerstuur(g, s, r.berichten, nu, wasGestopt && !!tekst && !!ctx.stopV3);
 
   // Twijfel of geen planner nodig: de bevestigingsmail met "een collega bekijkt je aanmelding" volgt alleen bij planner.
@@ -747,14 +852,14 @@ export async function naCvAnalyse(candidateId: number): Promise<void> {
   const c = await kandidaat(candidateId);
   if (!c) return;
   const { cvVraagVoor } = await import("@shared/cvVragen");
-  const { modelVoor } = await import("@shared/kandidaatMatch");
+  const { modelVoor, gesprekKennisUit, matchFunctie } = await import("@shared/kandidaatMatch");
   const { laatsteAnalyses } = await import("./cvAnalyse");
   const a = (await laatsteAnalyses([candidateId])).get(candidateId);
   const gesteld = (v.cvVragen || []).map((x) => x.soort);
   const vraag = a ? cvVraagVoor({
-    status: a.status, model: modelVoor(c.functieEersteKeus, c.functionType, (c.bronDetails as any)?.branche ?? null),
+    status: a.status, model: modelVoor(matchFunctie(c.functieEersteKeus, v), c.functionType, (c.bronDetails as any)?.branche ?? null, v.vraagversie === 2),
     periodes: (a.periodes || []) as any, certificaten: (a.certificaten || []) as string[],
-    gesprek: { ervaringNiveau: v.ervaringNiveau ?? null }, gesteld, peil: nu,
+    gesprek: gesprekKennisUit(v, v.ervaringNiveau === "geen"), gesteld, peil: nu,
   }) : null;
   let tekst: string;
   if (vraag) {
@@ -796,17 +901,22 @@ export async function naarPlannen(candidateId: number): Promise<JobGesprek> {
  * kandidaat een keuzelijst met momenten (zonder vrije momenten de planlink),
  * anders het herinneringssjabloon; op het antwoord daarop volgt de keuzelijst. De mail met de afspraakknop stuurt de route zelf.
  */
-export async function uitnodigingNaCheck(candidateId: number): Promise<void> {
+export async function uitnodigingNaCheck(candidateId: number): Promise<"verstuurd" | "mislukt" | "niet"> {
   const g = await gesprekVanKandidaat(candidateId);
   const c = await kandidaat(candidateId);
-  if (!g || !c) return;
+  if (!g || !c) return "niet";
   const s = naarState(g);
-  const b: Uitgaand = { tekst: teksten(s.taal).uitgenodigd(c.firstName), planning: true };
+  const b: Uitgaand = { tekst: teksten(s.taal).uitgenodigd(c.firstName, !!c.hasCv), planning: true };
   await db.insert(jobBerichten).values({ gesprekId: g.id, richting: "uit", tekst: b.tekst, extra: "planning", kanaal: g.kanaal });
   if (g.kanaal === "whatsapp" && c.whatsappOptInStatus === "actief" && waNummer(c)) {
-    if (binnenVenster(s, new Date())) await stuurJobBericht(c.id, waNummer(c), b, g.token, s.taal);
-    else await verstuurSjabloonInTaal(c.id, waNummer(c), "herinnering", s.taal, [c.firstName], b.tekst);
+    // Buiten de 24 uur: het uitnodigingssjabloon (het herinneringssjabloon gaat over een aanmelding die nog niet af is).
+    const ok = binnenVenster(s, new Date())
+      ? await stuurJobBericht(c.id, waNummer(c), b, g.token, s.taal)
+      : await verstuurSjabloonInTaal(c.id, waNummer(c), "uitnodiging", s.taal, [c.firstName], b.tekst);
+    if (!ok) console.warn(`[Job] uitnodiging via WhatsApp aan kandidaat ${c.id} niet verstuurd (sjabloon job_uitnodiging nog niet goedgekeurd, of fictieve testkandidaat)`);
+    return ok ? "verstuurd" : "mislukt";
   }
+  return "niet";
 }
 
 /**
@@ -879,18 +989,76 @@ async function bezet(): Promise<Bezet[]> {
   const vandaag = amsterdam(new Date()).datum;
   const rijen = await db.select({ interviewer: jobAfspraken.interviewer, datum: jobAfspraken.datum, tijd: jobAfspraken.tijd })
     .from(jobAfspraken).where(and(eq(jobAfspraken.status, "gepland"), sql`${jobAfspraken.datum} >= ${vandaag}`));
-  return rijen.map((r) => ({ interviewer: r.interviewer, datum: String(r.datum), tijd: r.tijd }));
+  const uitDatabase = rijen.map((r) => ({ interviewer: r.interviewer, datum: String(r.datum), tijd: r.tijd }));
+  // De gedeelde agenda in iCloud (akkoord Max, 27 nov 2026): wat daar bezet is, biedt Job niet aan.
+  // Zonder koppeling, of als de agenda niet bereikbaar is, blijft het bij de vaste werktijden.
+  const uitAgenda = await agendaBezet(await interviewers());
+  return [...uitDatabase, ...uitAgenda.bezet.map(({ interviewer, datum, tijd }) => ({ interviewer, datum, tijd }))];
+}
+
+/** Zo lang krijgt de planner dezelfde melding over de agenda niet nog een keer. */
+const AGENDA_MELDING_RUST_MS = 24 * 60 * 60 * 1000;
+const AGENDA_STORING_TITEL = "Job: de agenda wordt niet bijgewerkt";
+const NIET_IN_AGENDA = "De kennismaking staat niet in de agenda.";
+
+/**
+ * Staat deze melding er de afgelopen 24 uur al? De telling in het geheugen begint na elke herstart opnieuw;
+ * door in de meldingen zelf te kijken krijgt de planner na een herstart niet hetzelfde opnieuw.
+ * Lukt het kijken niet, dan liever een dubbele melding dan geen.
+ */
+async function agendaMeldingBestaat(candidateId: number | null, stuk: string): Promise<boolean> {
+  try {
+    const sinds = new Date(Date.now() - AGENDA_MELDING_RUST_MS);
+    const rijen = await db.select({ id: adminNotifications.id }).from(adminNotifications)
+      .where(and(
+        eq(adminNotifications.type, "job_planner"), gte(adminNotifications.createdAt, sinds),
+        candidateId === null ? isNull(adminNotifications.candidateId) : eq(adminNotifications.candidateId, candidateId),
+        candidateId === null ? eq(adminNotifications.title, stuk) : like(adminNotifications.message, `%${stuk}%`),
+      )).limit(1);
+    return rijen.length > 0;
+  } catch { return false; }
+}
+
+/** Seintje aan de planner als een kennismaking niet in de agenda kwam. */
+async function nietInAgenda(candidateId: number) {
+  if (await agendaMeldingBestaat(candidateId, NIET_IN_AGENDA)) return;
+  await meldPlanner(candidateId, `${NIET_IN_AGENDA} Zet hem er zelf in.`);
+}
+
+/** Eén melding als het gelijk trekken een kwartier achter elkaar mislukt, met de oorzaak erbij. */
+async function agendaStoring(reden: string) {
+  if (await agendaMeldingBestaat(null, AGENDA_STORING_TITEL)) return;
+  try {
+    await storage.createAdminNotification({
+      type: "job_planner",
+      title: AGENDA_STORING_TITEL,
+      message: `Job kan de gedeelde agenda al een kwartier niet bijwerken. Oorzaak: ${/[.?]$/.test(reden.trim()) ? reden.trim() : `${reden.trim()}.`} Kijk bij Job onder Gedeelde agenda. Zodra het weer werkt zet Job de geboekte kennismakingen er alsnog in.`,
+      link: "/dashboard?tab=job",
+    } as any);
+  } catch (e: any) {
+    console.error("[Job] melding over de agenda mislukt:", e?.message || e);
+  }
+}
+
+/** Trekt de agenda gelijk met de afspraken (na een boeking, verzetten of annuleren, en elke vijf minuten). */
+export function agendaBijwerken() {
+  return agendaSync(nietInAgenda, agendaStoring);
+}
+
+/** "Agenda controleren" in het dashboard: leest vers, wijzigt niets. */
+export async function agendaControle() {
+  return agendaStatus(await interviewers());
 }
 
 export async function momenten(): Promise<Moment[]> {
-  return vrijeMomenten(await interviewers(), await bezet(), new Date());
+  return vrijeMomenten(await interviewers(), await bezet(), new Date(), DAGEN_VOORUIT, voorloopUur(process.env));
 }
 
 export type BoekUitkomst =
   | { ok: true; datum: string; tijd: string; interviewer: string; dagTekst: string; berichten: VerwerkResultaat["berichten"] }
   | { ok: false; reden: "status" | "bezet" | "ongeldig" };
 
-export async function boek(g: JobGesprek, m: { datum: string; tijd: string }): Promise<BoekUitkomst> {
+export async function boek(g: JobGesprek, m: { datum: string; tijd: string; interviewer?: string }): Promise<BoekUitkomst> {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(m.datum || "") || !/^\d{2}:\d{2}$/.test(m.tijd || "")) return { ok: false, reden: "ongeldig" };
   if (g.status !== "plannen" && g.status !== "gepland") return { ok: false, reden: "status" };
   const oud = await actieveAfspraak(g.candidateId);
@@ -899,7 +1067,9 @@ export async function boek(g: JobGesprek, m: { datum: string; tijd: string }): P
   // die interviewer. Pas als niemand meer vrij is, is het moment bezet.
   let vrij: Moment | null = null;
   for (let poging = 0; poging < 3; poging++) {
-    vrij = momentGeldig(await interviewers(), await bezet(), new Date(), m);
+    // Kiest een planner uit de agenda een bepaalde interviewer, dan geldt alleen die; anders wordt de interviewer met de minste gesprekken gekozen.
+    const alle = await interviewers();
+    vrij = momentGeldig(m.interviewer ? alle.filter((i) => i.naam === m.interviewer) : alle, await bezet(), new Date(), m, voorloopUur(process.env));
     if (!vrij) return { ok: false, reden: "bezet" };
     try {
       const gekozen = vrij;
@@ -916,6 +1086,8 @@ export async function boek(g: JobGesprek, m: { datum: string; tijd: string }): P
 
   const nu = new Date();
   const s: JobState = { ...naarState(g), status: "gepland", laatsteActiviteitAt: nu.toISOString() };
+  // Gekozen: wat er over andere tijden bijgehouden werd is niet meer nodig.
+  if (s.velden.andereTijden) { s.velden = { ...s.velden }; delete s.velden.andereTijden; }
   await bewaarState(g.id, s, { afgerondAt: g.afgerondAt || nu });
   await storage.updateCandidate(g.candidateId, {
     status: "gepland", interviewDate: vrij.datum, interviewTime: vrij.tijd, interviewLocation: "Herengracht 372",
@@ -927,13 +1099,19 @@ export async function boek(g: JobGesprek, m: { datum: string; tijd: string }): P
     } as any);
   } catch { /* geen ramp */ }
 
+  // De agenda: de nieuwe afspraak erin, een verzette eruit. Kon Job de agenda niet lezen, dan kijkt een planner even mee.
+  const gekozenInterviewer = vrij.interviewer;
+  void (async () => {
+    const st = await agendaBezet(await interviewers());
+    if (st.status === "fout") await meldPlanner(g.candidateId, `De agenda was niet bereikbaar bij deze boeking. Kijk even of ${gekozenInterviewer} dan vrij is.`);
+    await agendaBijwerken();
+  })().catch(() => {});
+
   const dag = dagTekst(vrij.datum, s.taal);
   const tekst = teksten(s.taal).gepland(dag, vrij.tijd, vrij.interviewer);
   const agendaLink = `${basisUrl()}/api/job/${encodeURIComponent(g.token)}/agenda.ics`;
   // In WhatsApp: de bevestiging met de agendalink en een knop om te verzetten.
-  const bevestiging: Uitgaand = g.kanaal === "whatsapp"
-    ? { tekst: `${tekst}\n\n${teksten(s.taal).agendaWa(agendaLink)}`, keuzes: [teksten(s.taal).verzettenKnop] }
-    : { tekst };
+  const bevestiging: Uitgaand = g.kanaal === "whatsapp" ? bevestigingWhatsapp(tekst, agendaLink, s.taal, agendaKnopAan(process.env)) : { tekst };
   await bewaarEnVerstuur(g, s, [bevestiging], nu);
 
   const c = await kandidaat(g.candidateId);
@@ -958,10 +1136,13 @@ export async function boek(g: JobGesprek, m: { datum: string; tijd: string }): P
  */
 export async function herinneringenRun(nu: Date = new Date()): Promise<{ herinneringen: number; rood: number; afspraken: number }> {
   let aantal = 0, rood = 0, afspraken = 0;
+  // Schema van Max (18 nov 2026): herinneringen alleen tussen 7:00 en 22:00. Wat buiten die tijd aan de beurt is, gaat bij de eerstvolgende run.
+  const schema = herinneringSchema(process.env);
+  if (schema.venster && !binnenVerstuurvenster(nu)) return { herinneringen: 0, rood: 0, afspraken: 0 };
   const open = await db.select().from(jobGesprekken).where(inArray(jobGesprekken.status, ["bezig", "wacht_cv"]));
   for (const g of open) {
     const s = naarState(g);
-    const soort = herinneringNodig(s, nu);
+    const soort = herinneringNodig(s, nu, schema);
     if (!soort) continue;
     const ctx = await context(g.candidateId, s.taal);
     if (!ctx) continue;
@@ -969,16 +1150,25 @@ export async function herinneringenRun(nu: Date = new Date()): Promise<{ herinne
     await bewaarState(g.id, r.state);
     await voerUit(g, r.state, r.acties);
     if (soort === "rood") { rood++; continue; }
+    if (soort === "derde") rood++;
     aantal++;
     for (const b of r.berichten) {
-      await db.insert(jobBerichten).values({ gesprekId: g.id, richting: "uit", tekst: b.tekst, keuzes: b.keuzes || null, kanaal: g.kanaal });
+      await db.insert(jobBerichten).values({ gesprekId: g.id, richting: "uit", tekst: b.tekst, keuzes: b.keuzes || null, extra: b.cvUpload ? "cv_upload" : null, kanaal: g.kanaal });
     }
     const c = await kandidaat(g.candidateId);
     if (!c) continue;
+    // Alleen het cv ontbreekt (besluit Max, 27 nov 2026): de herinnering gaat over het cv. Buiten de 24 uur van
+    // WhatsApp past het herinneringssjabloon niet (dat gaat over vragen); dan gaat alleen de cv-mail.
+    const alleenCv = alleenCvOpen(s);
+    let viaWhatsapp = false;
     if (g.kanaal === "whatsapp" && c.phone && c.whatsappOptInStatus === "actief") {
       const tekst = r.berichten[0].tekst;
-      if (binnenVenster(s, nu)) await stuurJobBericht(c.id, waNummer(c), r.berichten[0], g.token, s.taal);
-      else await verstuurSjabloonInTaal(c.id, waNummer(c), "herinnering", s.taal, [c.firstName], tekst);
+      if (binnenVenster(s, nu)) viaWhatsapp = await stuurJobBericht(c.id, waNummer(c), r.berichten[0], g.token, s.taal);
+      else if (!alleenCv) await verstuurSjabloonInTaal(c.id, waNummer(c), "herinnering", s.taal, [c.firstName], tekst);
+    }
+    if (alleenCv) {
+      if (c.email && (soort === "eerste" || !viaWhatsapp)) stuurCvMail({ voornaam: c.firstName, email: c.email, functie: c.functionType, taal: s.taal, gesprekToken: g.token }).catch(() => {});
+      continue;
     }
     if (c.email && soort === "eerste") {
       const waNr = await (await import("./jobSjablonen")).jobNummer();
@@ -987,10 +1177,12 @@ export async function herinneringenRun(nu: Date = new Date()): Promise<{ herinne
   }
 
   // Uitgenodigd maar nog geen moment gekozen: herinneren met de planlink.
-  const teKiezen = await db.select().from(jobGesprekken).where(eq(jobGesprekken.status, "plannen"));
+  // Met KANDIDATEN_AFSPRAKEN: drie herinneringen (24 uur, 48 uur, 48 uur) en alleen tussen 7:00 en 22:00. Daarna belt een planner.
+  const tijdenAan = afsprakenAan(process.env);
+  const teKiezen = tijdenAan && !binnenVerstuurvenster(nu) ? [] : await db.select().from(jobGesprekken).where(eq(jobGesprekken.status, "plannen"));
   for (const g of teKiezen) {
     const s = naarState(g);
-    if (!planHerinneringNodig(s, nu)) continue;
+    if (!planHerinneringNodig(s, nu, tijdenAan ? 3 : 2)) continue;
     const c = await kandidaat(g.candidateId);
     const ctx = await context(g.candidateId, s.taal);
     if (!c || !ctx || c.status === "afgewezen" || c.interviewDate) continue;
@@ -1001,7 +1193,7 @@ export async function herinneringenRun(nu: Date = new Date()): Promise<{ herinne
     await db.insert(jobBerichten).values({ gesprekId: g.id, richting: "uit", tekst: b.tekst, extra: "planning", kanaal: g.kanaal });
     if (g.kanaal === "whatsapp" && c.whatsappOptInStatus === "actief" && waNummer(c)) {
       if (binnenVenster(s, nu)) await stuurJobBericht(c.id, waNummer(c), b, g.token, s.taal);
-      else await verstuurSjabloonInTaal(c.id, waNummer(c), "herinnering", s.taal, [c.firstName], b.tekst);
+      else await verstuurSjabloonInTaal(c.id, waNummer(c), "uitnodiging", s.taal, [c.firstName], b.tekst);
     }
     if (c.email) {
       const { stuurUitnodigingsmail } = await import("./jobMails");
@@ -1045,6 +1237,11 @@ export async function overzicht() {
 }
 
 export async function afsprakenVanaf(vanaf: string) {
+  const rijen = await afsprakenVanafDb(vanaf);
+  return rijen.map((r) => ({ ...r, inAgenda: staatInAgenda(r.id) }));
+}
+
+async function afsprakenVanafDb(vanaf: string) {
   return db.select({
     id: jobAfspraken.id, candidateId: jobAfspraken.candidateId, interviewer: jobAfspraken.interviewer,
     datum: jobAfspraken.datum, tijd: jobAfspraken.tijd, status: jobAfspraken.status,
@@ -1070,4 +1267,63 @@ export async function kandidatenZonderGesprek() {
     .from(candidates)
     .where(and(eq(candidates.status, "in_behandeling"), sql`NOT EXISTS (SELECT 1 FROM job_gesprekken jg WHERE jg.candidate_id = ${candidates.id})`))
     .orderBy(desc(candidates.createdAt)).limit(50);
+}
+
+// ─── Agenda en momenten aanbieden (Kandidaten, schakelaar KANDIDATEN_AFSPRAKEN) ──
+
+/**
+ * De agenda voor de planner: per dag en per interviewer vrij, bezet, pauze of te vroeg.
+ * `aangeboden` zijn de momenten die deze kandidaat al kreeg bij "andere tijden" (niet gereserveerd).
+ */
+export async function agendaOverzicht(candidateId?: number) {
+  const nu = new Date();
+  const afspraken = await afsprakenVanaf(amsterdam(nu).datum);
+  const lijst = await interviewers();
+  // Eerst wat in de gedeelde agenda staat, daarna Jobs eigen afspraken (die winnen bij hetzelfde halfuur).
+  const uitAgenda = (await agendaBezet(lijst, nu)).bezet.map((b) => ({ interviewer: b.interviewer, datum: b.datum, tijd: b.tijd, wie: `Agenda: ${b.titel}`.slice(0, 60) }));
+  const dagen = agenda(
+    lijst,
+    [...uitAgenda, ...afspraken.map((a) => ({ interviewer: a.interviewer, datum: String(a.datum), tijd: a.tijd, wie: `${a.voornaam} ${(a.achternaam || "").charAt(0)}.`.trim() }))],
+    nu, DAGEN_VOORUIT, voorloopUur(process.env),
+  );
+  const g = candidateId ? await gesprekVanKandidaat(candidateId) : null;
+  return { dagen, aangeboden: g ? naarState(g).velden.andereTijden?.aangeboden ?? [] : [], voorloopUur: voorloopUur(process.env), bijgewerktAt: nu.toISOString() };
+}
+
+export type AanbiedUitkomst = { ok: true; verstuurd: boolean } | { ok: false; reden: "bezet" | "leeg" };
+
+/**
+ * Een planner zet zelf een of meer momenten klaar voor de kandidaat ("biedt andere tijden aan").
+ * De kandidaat krijgt ze als keuzelijst in WhatsApp (of via de planlink) en is daarna weer oranje.
+ * De momenten zijn niet gereserveerd; wie kiest, boekt via `boek` met dezelfde bewaking tegen dubbel boeken.
+ */
+export async function biedAan(candidateId: number, gekozen: { datum: string; tijd: string }[]): Promise<AanbiedUitkomst> {
+  const lijst = gekozen.slice(0, 5);
+  if (!lijst.length) return { ok: false, reden: "leeg" };
+  const vrij = await momenten();
+  const ms: Moment[] = [];
+  for (const m of lijst) {
+    const v = vrij.find((x) => x.datum === m.datum && x.tijd === m.tijd);
+    if (!v) return { ok: false, reden: "bezet" };
+    ms.push(v);
+  }
+  const g = await naarPlannen(candidateId);
+  const c = await kandidaat(candidateId);
+  if (!c) return { ok: false, reden: "leeg" };
+  const nu = new Date();
+  const s0 = naarState(g);
+  const at = s0.velden.andereTijden;
+  const s: JobState = {
+    ...s0, status: "plannen", herinneringen: 0, herinneringAt: null, laatsteActiviteitAt: nu.toISOString(),
+    velden: { ...s0.velden, andereTijden: { ronde: at?.ronde ?? 0, wacht: false, aangeboden: Array.from(new Set([...(at?.aangeboden || []), ...ms.map(momentSleutel)])), voorkeur: at?.voorkeur } },
+  };
+  await bewaarState(g.id, s);
+  const b: Uitgaand = { tekst: plannerAanbodTekst(s.taal), planning: true, lijst: momentenLijst(ms, s.taal) };
+  await db.insert(jobBerichten).values({ gesprekId: g.id, richting: "uit", tekst: b.tekst, extra: "planning", kanaal: g.kanaal });
+  let verstuurd = false;
+  if (g.kanaal === "whatsapp" && c.whatsappOptInStatus === "actief" && waNummer(c)) {
+    if (binnenVenster(s, nu)) verstuurd = await stuurJobBericht(c.id, waNummer(c), b, g.token, s.taal);
+    else verstuurd = await verstuurSjabloonInTaal(c.id, waNummer(c), "uitnodiging", s.taal, [c.firstName], b.tekst);
+  }
+  return { ok: true, verstuurd };
 }

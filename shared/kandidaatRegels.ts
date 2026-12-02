@@ -8,7 +8,7 @@
  * moment). Met een gespreksdatum staan ze in Sollicitanten, afgewezen in het
  * Archief en aangenomen in Onboarding.
  */
-import { FUNCTIES_MET_ERVARING, openOnderwerpen, type JobVelden } from "./jobRegels";
+import { ANDERE_TIJDEN_TWIJFEL, FUNCTIES_MET_ERVARING, geenErvaringTelt, openOnderwerpen, type JobVelden } from "./jobRegels";
 
 export type Kleur = "geel" | "rood" | "oranje2" | "oranje1" | "oranje";
 export const KLEUREN: Record<Kleur, { kleur: string; label: string; cijfer?: string }> = {
@@ -35,6 +35,8 @@ export interface KandidaatInvoer {
   hasCv: boolean;
   job: null | {
     status: string;
+    /** "web" of "whatsapp"; alleen om in Nieuwe aanmeldingen het kanaal te tonen. */
+    kanaal?: string | null;
     herinneringen: number;
     herinneringAt: Date | string | null;
     laatsteActiviteitAt: Date | string;
@@ -101,10 +103,10 @@ export function bolletje(c: KandidaatInvoer, nu: Date): Bolletje {
     const twijfels = j.twijfels || [];
     if (c.nationalityZone === "NON_EU" && v.werkautorisatie && v.werkautorisatie !== "vrij") {
       gele.push({ reden: "werkautorisatie", tekst: v.werkautorisatie === "twv" ? "Twijfel: TWV vereist" : "Twijfel: werkautorisatie onduidelijk", sinds: jobSinds });
-    } else if (FUNCTIES_MET_ERVARING.includes(c.functie) && v.ervaringNiveau === "geen" && c.cvEis === "voldaan" && c.hasCv) {
+    } else if (FUNCTIES_MET_ERVARING.includes(c.functie) && geenErvaringTelt(v) && c.cvEis === "voldaan" && c.hasCv) {
       // Het gesprek zegt geen ervaring, het cv laat de gevraagde ervaring wel zien: geen twijfel, het cv beoordelen.
       gele.push({ reden: "cv", tekst: "Cv controleren", sinds: jobSinds });
-    } else if (FUNCTIES_MET_ERVARING.includes(c.functie) && v.ervaringNiveau === "geen") {
+    } else if (FUNCTIES_MET_ERVARING.includes(c.functie) && geenErvaringTelt(v)) {
       gele.push({ reden: "ervaring", tekst: `Twijfel: geen ervaring voor ${c.functie === "chef" ? "de keuken" : "front office"}`, sinds: jobSinds });
     } else if (twijfels.some((t) => /MENS|collega|gebeld/i.test(t))) {
       gele.push({ reden: "mens", tekst: "Wil een collega spreken", sinds: jobSinds });
@@ -130,7 +132,7 @@ export function bolletje(c: KandidaatInvoer, nu: Date): Bolletje {
   if (gele.length) return { kleur: "geel", reden: gele[0].reden, tekst: gele[0].tekst, sinds: gele[0].sinds, gele: lijst };
 
   if (j && j.status === "geen_reactie") {
-    return { kleur: "rood", reden: "geen_reactie", tekst: openTekst(c, ", geen reactie op 2 herinneringen"), sinds: d(j.herinneringAt, jobSinds), gele: [] };
+    return { kleur: "rood", reden: "geen_reactie", tekst: openTekst(c, ", geen reactie op de herinneringen"), sinds: d(j.herinneringAt, jobSinds), gele: [] };
   }
   if (j && (j.status === "bezig" || j.status === "wacht_cv")) {
     if (j.herinneringen >= 2) return { kleur: "oranje2", cijfer: "2", reden: "bezig", tekst: openTekst(c), sinds: d(j.herinneringAt, jobSinds), gele: [] };
@@ -198,7 +200,7 @@ export const GROEP_VOLGORDE: Groep[] = ["beoordelen", "actie", "geen_reactie", "
 export const GROEPEN: Record<Groep, { titel: string; hint: string; kleur: string }> = {
   beoordelen: { titel: "Klaar voor beoordeling", hint: "Alles binnen, open het dossier om te beslissen", kleur: "#5E8C3A" },
   actie: { titel: "Actie nodig", hint: "Eerst iets uitzoeken", kleur: "#D9B526" },
-  geen_reactie: { titel: "Geen reactie", hint: "Na 2 herinneringen", kleur: "#C2412D" },
+  geen_reactie: { titel: "Geen reactie", hint: "Na de herinneringen", kleur: "#C2412D" },
   lopend: { titel: "Lopend", hint: "Wacht op de kandidaat, geen actie", kleur: "#B3AFA6" },
 };
 export type Punt = "groen" | "geel" | "rood" | "oranje2" | "oranje1" | "grijs";
@@ -243,7 +245,7 @@ export function indeling(c: KandidaatInvoer, nu: Date, cvEis?: string | null): I
       uit = { groep: "actie", punt: "geel", tekst: r.reden === "geen_job" ? "Job niet gestart" : schoon(r.tekst), sub: r.reden === "geen_job" ? "Geen gesprek na de aanmelding" : null, stap: STAP[r.reden] || null, dubbel };
     }
   } else if (b.kleur === "rood") {
-    uit = { groep: "geen_reactie", punt: "rood", tekst: schoon(b.tekst.replace(/, geen reactie op 2 herinneringen$/, "")), sub: null, stap: STAP.geen_reactie!, dubbel };
+    uit = { groep: "geen_reactie", punt: "rood", tekst: schoon(b.tekst.replace(/, geen reactie op de herinneringen$/, "")), sub: null, stap: STAP.geen_reactie!, dubbel };
   } else if (b.kleur === "oranje2" || b.kleur === "oranje1") {
     uit = { groep: "lopend", punt: b.kleur, tekst: b.tekst, sub: b.kleur === "oranje2" ? "2e herinnering verstuurd" : "1e herinnering verstuurd", stap: null, dubbel };
   } else {
@@ -279,3 +281,124 @@ export function matchRedenen(nieuw: Persoon, ander: Persoon): string[] {
   return r;
 }
 export const MATCH_REDEN_TEKST: Record<string, string> = { telefoon: "telefoonnummer", email: "e-mailadres", naam_geboortedatum: "naam en geboortedatum" };
+
+// ─── Nieuwe aanmeldingen: de voorstap van Kandidaten (schakelaar NIEUWE_AANMELDINGEN) ──
+
+/**
+ * Nieuwe aanmeldingen staan vóór Kandidaten. Wie zich heeft aangemeld maar het gesprek met
+ * Job of het cv nog niet af heeft, staat in Nieuwe aanmeldingen. Is alles binnen, dan staat
+ * hij vanzelf in Kandidaten, waar alleen nog het profiel beoordeeld wordt. Afgeleid, niets
+ * opgeslagen of verplaatst. In de testomgeving vanzelf aan, uit met NIEUWE_AANMELDINGEN=0;
+ * elders alleen met NIEUWE_AANMELDINGEN=1.
+ */
+export function nieuweAanmeldingenAan(env: { TESTOMGEVING?: string; NIEUWE_AANMELDINGEN?: string }): boolean {
+  const w = env.NIEUWE_AANMELDINGEN;
+  return w === "1" || (env.TESTOMGEVING === "1" && w !== "0");
+}
+
+export type Fase = "nieuw" | "kandidaat";
+
+/** Job is klaar met het gesprek en wacht niet meer op de kandidaat (of een collega kijkt al mee). */
+const JOB_KLAAR = ["planner", "cv_controle", "plannen", "gepland"];
+
+function gesprekCtx(c: KandidaatInvoer) {
+  return { voornaam: "", functie: c.functie, nationalityZone: (c.nationalityZone as any) || null, hasCv: c.hasCv };
+}
+
+/**
+ * Nieuwe aanmelding of kandidaat? Een kandidaat is iemand bij wie het gesprek met Job af is
+ * en het cv binnen is (of de kandidaat zegt er geen te hebben), of die al is uitgenodigd.
+ * Gestopt, geen reactie, nog bezig of nog wachten op het cv blijft een nieuwe aanmelding.
+ * Een twijfel (TWV, wil een collega spreken) zet iemand niet terug: compleet is compleet,
+ * de twijfel staat in Kandidaten bij Eerst nakijken.
+ */
+export function aanmeldfase(c: KandidaatInvoer): Fase {
+  if (c.status === "gepland") return "kandidaat";
+  const j = c.job;
+  if (!j || !JOB_KLAAR.includes(j.status)) return "nieuw";
+  const v = j.velden || {};
+  // Een collega kan al meekijken terwijl Job nog vragen heeft: dan is het gesprek nog niet af.
+  if (j.status === "planner" && openOnderwerpen(v, gesprekCtx(c)).vragen > 0) return "nieuw";
+  return c.hasCv || v.cvParaat === "nee" ? "kandidaat" : "nieuw";
+}
+
+/**
+ * Kleur van een aanmelding: hoe lang de kandidaat al niets heeft gedaan, afgelezen aan de herinneringen
+ * die Job heeft gestuurd. Groen = nog in het proces, geel = 1e herinnering, oranje = 2e herinnering,
+ * rood = geen reactie meer.
+ */
+export type AanmeldKleur = "groen" | "geel" | "oranje" | "rood";
+export const AANMELD_KLEUR: Record<AanmeldKleur, { kleur: string; label: string }> = {
+  groen: { kleur: "#5E8C3A", label: "Nog in het proces" },
+  geel: { kleur: "#D9B526", label: "1e herinnering verstuurd" },
+  oranje: { kleur: "#D9761C", label: "2e herinnering verstuurd" },
+  rood: { kleur: "#C2412D", label: "Geen reactie" },
+};
+export function aanmeldKleur(c: KandidaatInvoer): AanmeldKleur {
+  const j = c.job;
+  if (!j) return "groen";
+  if (j.status === "geen_reactie" || j.status === "gestopt" || j.herinneringen >= 3) return "rood";
+  if (j.herinneringen === 2) return "oranje";
+  if (j.herinneringen === 1) return "geel";
+  return "groen";
+}
+
+export type StadiumStap = 1 | 2 | 3;
+export interface Stadium { stap: StadiumStap; label: "Aangemeld" | "Gesprek" | "Cv uploaden"; kanaal: string; kleur: AanmeldKleur }
+export const STADIA: Stadium["label"][] = ["Aangemeld", "Gesprek", "Cv uploaden"];
+
+/** Hoe ver iemand is in het aanmeldproces: Aangemeld, Gesprek met Job, Cv. */
+export function stadium(c: KandidaatInvoer): Stadium {
+  const j = c.job;
+  const kleur = aanmeldKleur(c);
+  if (!j) return { stap: 1, label: "Aangemeld", kanaal: "via de website", kleur };
+  const kanaal = j.kanaal === "whatsapp" ? "via Job op WhatsApp" : "via Job op de website";
+  const v = j.velden || {};
+  if (!Object.keys(v).length) return { stap: 1, label: "Aangemeld", kanaal, kleur };
+  if (openOnderwerpen(v, gesprekCtx(c)).vragen > 0) return { stap: 2, label: "Gesprek", kanaal, kleur };
+  return { stap: 3, label: "Cv uploaden", kanaal, kleur };
+}
+
+/** In Kandidaten hebben twee groepen een andere naam: wie compleet is maar een twijfel heeft, en wie al is uitgenodigd. */
+export const GROEPEN_KANDIDAAT: typeof GROEPEN = {
+  ...GROEPEN,
+  actie: { titel: "Eerst nakijken", hint: "Compleet, maar er is een twijfel", kleur: GROEPEN.actie.kleur },
+  lopend: { titel: "Uitgenodigd", hint: "Goedgekeurd, wacht op een gekozen moment", kleur: GROEPEN.lopend.kleur },
+};
+export const groepenVoor = (fase: Fase): typeof GROEPEN => (fase === "kandidaat" ? GROEPEN_KANDIDAAT : GROEPEN);
+
+// ─── Kandidaten: de afspraak (schakelaar KANDIDATEN_AFSPRAKEN) ───────────────
+
+/**
+ * In Kandidaten betekent de kleur wat er met de afspraak is (besluit Max, 18 november 2026):
+ * geel = beoordelen (nog niet uitgenodigd), oranje = afspraak aangeboden maar nog niet gekozen,
+ * rood = de kandidaat wil andere tijden. Wie een moment kiest is bevestigd en staat bij Sollicitanten.
+ * Afgeleid uit wat er al is, niets opgeslagen.
+ */
+export type AfspraakKleur = "geel" | "oranje" | "rood";
+export const AFSPRAAK: Record<AfspraakKleur, { kleur: string; label: string; stap: string }> = {
+  geel: { kleur: "#D9B526", label: "Beoordelen", stap: "Afspraak maken of afwijzen" },
+  oranje: { kleur: "#D9761C", label: "Afspraak aangeboden", stap: "Afspraakbevestiging" },
+  rood: { kleur: "#C2412D", label: "Wil andere tijden", stap: "Bevestig zijn tijden of biedt andere tijden aan" },
+};
+export const AFSPRAAK_VOLGORDE: AfspraakKleur[] = ["rood", "geel", "oranje"];
+/** Na de derde herinnering op de uitnodiging: niets gaat automatisch weg, een planner belt. */
+export const BEL_REGEL = "Alle herinneringen gehad: bel hem of haar";
+export const AANTAL_PLAN_HERINNERINGEN = 3;
+
+export interface AfspraakStatus { kleur: AfspraakKleur; label: string; stap: string; sub: string | null }
+
+export function afspraakStatus(c: KandidaatInvoer): AfspraakStatus {
+  const j = c.job;
+  const andere = !!j && j.status === "planner" && (j.twijfels || []).includes(ANDERE_TIJDEN_TWIJFEL);
+  if (andere) {
+    const voorkeur = j!.velden?.andereTijden?.voorkeur;
+    return { kleur: "rood", ...pak("rood"), sub: voorkeur ? `Voorkeur: ${voorkeur}` : null };
+  }
+  if (c.status === "gepland" || (j && j.status === "plannen")) {
+    const klaar = !!j && j.herinneringen >= AANTAL_PLAN_HERINNERINGEN;
+    return { kleur: "oranje", ...pak("oranje"), sub: klaar ? BEL_REGEL : null };
+  }
+  return { kleur: "geel", ...pak("geel"), sub: null };
+}
+const pak = (k: AfspraakKleur) => ({ label: AFSPRAAK[k].label, stap: AFSPRAAK[k].stap });

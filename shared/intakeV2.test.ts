@@ -3,10 +3,10 @@
  * Run met:  npx tsx shared/intakeV2.test.ts
  */
 import {
-  HOOFDSTUKKEN, SCHUIVEN_V2, PRIORITEITEN, KEUZEFACTOREN, BINDING, isV2, takenVoor, extraTakenVoor, functievragen, kledingTekst,
+  HOOFDSTUKKEN, SCHUIVEN_V2, PRIORITEITEN, KEUZEFACTOREN, BINDING, isV2, takenVoor, extraTakenVoor, functievragen, kledingTekst, START_HULP, CERTIFICATEN,
   voorbereiding, ervaringsvraag, startIntake, openPunten, rasterTelling3, urenTekst, weekpatroon, patroonKort, samenvattingRegels,
   werkvoorkeuren, werkprofielKaart, plannerskaart, laterInspelen, kpis, beoordelingV2Compleet, valideerBeoordelingV2, wijzigingen,
-  valideerIntakeV2, medewerkerProfiel, checkUitIntakeV2, referentieOpen, keuzes, inzetStatus, gelijk, datumInWoorden, VRAGEN, type IntakeV2, type Voortraject,
+  valideerIntakeV2, medewerkerProfiel, checkUitIntakeV2, referentieOpen, keuzes, inzetStatus, gelijk, datumInWoorden, VRAGEN, APP_UITLEG, samenvoegen, vraagKort, type IntakeV2, type Voortraject,
 } from "./intakeV2";
 import { ONDERDELEN, SCHUIVEN, beoordelingCompleet } from "./sollicitantRegels";
 
@@ -47,7 +47,14 @@ const logistiek = { functie: "logistiek", eersteKeus: "orderpicker", label: "log
   test("meer functies: hoogstens twee vragen, een per functie", functievragen(meer).join("|") === "Wat waren jouw taken tijdens een drukke dienst?|Wat maakte en serveerde je meestal achter de bar?", functievragen(meer).join("|"));
   test("functie: barista en cocktails alleen als extra bij bediening", extraTakenVoor(bediening).includes("Cocktails maken") && !extraTakenVoor(hk).includes("Cocktails maken") && !takenVoor(bediening).includes("Cocktails maken"));
   test("motivatie: vijf bindingsfactoren uit de opdracht", BINDING.length === 5);
-  test("functie: kleding alleen waar het speelt", !!kledingTekst(bediening) && kledingTekst(hk) === null && kledingTekst(logistiek) === "Veiligheidsschoenen");
+  test("functie: kleding alleen waar het speelt", !!kledingTekst(bediening) && kledingTekst(logistiek) === "Veiligheidsschoenen" && kledingTekst({ functie: "horecamedewerker", eersteKeus: "afwas", afwas: true }) === null);
+  test("kleding: housekeeping zwart zonder logo's", kledingTekst(hk) === "Zwarte broek, zwart T-shirt en zwarte schoenen zonder logo's");
+  test("kleding: front office witte blouse", kledingTekst({ functie: "frontoffice", eersteKeus: "frontoffice", label: "hotels" }) === "Witte blouse, zwarte pantalon en nette zwarte schoenen");
+  test("kleding: keuken met messenset", kledingTekst({ functie: "chef", eersteKeus: "keuken", label: "hotels" }) === "Koksbuis, koksbroek, veiligheidsschoenen en een messenset");
+  test("kleding: banqueting is bediening", kledingTekst({ functie: "horecamedewerker", eersteKeus: "banqueting", label: "events" }) === kledingTekst(bediening));
+  test("kleding: events en runner als bediening", kledingTekst(events) === kledingTekst(bediening));
+  test("start: de drie keuzes van Max staan erin", ["Een duidelijke briefing", "Een vast aanspreekpunt", "Samen met iemand anders van EXTRA"].every((x) => START_HULP.includes(x)));
+  test("certificaten: vaste lijst", CERTIFICATEN.includes("Reachtruckcertificaat") && CERTIFICATEN.includes("Sociale Hygiëne"));
 }
 
 // Voorbereiding: alleen echte gegevens, met bron; ontbrekend blijft onbekend
@@ -152,6 +159,15 @@ const vol: IntakeV2 = {
   const k = werkprofielKaart(vol);
   test("werkprofiel: gekozen kleuren met status", k.titel === "Sociaal · Stabiel" && k.statusLabel === "Voorlopig");
   test("werkprofiel: hoogstens twee kleuren", werkprofielKaart({ _versie: 2, werkprofiel: { kleuren: ["D", "I", "S"] } }).kleuren.length === 2);
+  // Ingekort (besluit Max, 30 nov 2026): de zekerheid van het werkprofiel wordt niet meer gevraagd.
+  const zonderStatus = werkprofielKaart({ _versie: 2, werkprofiel: { kleuren: ["I", "S"] } });
+  test("werkprofiel: kleuren zonder status krijgen niet vanzelf Voorlopig", zonderStatus.status === null && zonderStatus.statusLabel === "" && zonderStatus.titel === "Sociaal · Stabiel" && zonderStatus.kleuren.length === 2);
+  test("werkprofiel: een status uit een eerder gesprek blijft staan", k.status === "voorlopig" && k.statusLabel === "Voorlopig" && k.onderbouwing.startsWith("Vertelt vooral"));
+  test("werkprofiel: de tegel noemt zonder status alleen de samenvatting", kpis({ _versie: 2, werkprofiel: { kleuren: ["I"] } }, hk, null)[1].sub === "Samenvatting van voorkeuren, geen test");
+  test("app-uitleg: de vinkjes voor Jixbee en EXTRAATJE zijn weg", APP_UITLEG.length === 3 && !APP_UITLEG.some((x) => /jixbee|extraatje/i.test(x)));
+  test("eerdere gesprekken: de weggehaalde antwoorden blijven in het profiel", medewerkerProfiel(vol, hk, "Fleur").inzet.aankondiging === "paar_dagen" && medewerkerProfiel(vol, hk, "Fleur").uitbetaling === "dagbetaling" && medewerkerProfiel(vol, hk, "Fleur").extraatje === "ja");
+  test("eerdere gesprekken: de vraagteksten staan nog in de historie", !!VRAGEN.aankondiging && !!VRAGEN.uitbetaling && !!VRAGEN.extraatje && !!VRAGEN.werkprofiel && !!VRAGEN.lastminute);
+  test("lastminute telt nog mee voor de planner", plannerskaart({ _versie: 2, lastminute: "ja" }).doen.some((x) => /lastminute/i.test(x)) && plannerskaart({ _versie: 2, lastminute: "nee" }).lieverNiet.includes("Lastminutediensten"));
   test("werkprofiel: onvoldoende informatie toont geen kleur", werkprofielKaart({ _versie: 2, werkprofiel: { kleuren: ["D"], status: "onvoldoende" } }).kleuren.length === 0);
   test("werkprofiel: geen percentages in de uitvoer", !/%|\d{2,}/.test(JSON.stringify(k)));
   const v = werkvoorkeuren(vol);
@@ -257,6 +273,33 @@ const vol: IntakeV2 = {
   test("status: pas inzetbaar als de medewerker actief is", inzetStatus("onboarding", "actief").code === "inzetbaar");
   test("status: archief", inzetStatus("archief", null).code === "gestopt");
   test("vragen: elk antwoord van de voorbeeldintake heeft een vraagtekst", Object.keys(vol).filter((k) => !["_versie", "bronnen", "bevestigd"].includes(k)).every((k) => !!VRAGEN[k]), Object.keys(vol).filter((k) => !VRAGEN[k]).join(","));
+}
+
+// ─── Samenvoegen: niet verstuurd werk gaat nooit stil verloren (opslaan dichtgezet, 30 nov 2026) ──
+{
+  const basis: IntakeV2 = { _versie: 2, uren: 12, contact: "regelmatig", notities: "Rustig gesprek" };
+  // Op dit apparaat: uren en kanaal aangepast. Elders bewaard: contact en vervoer.
+  const hier: IntakeV2 = { ...basis, uren: 16, kanaal: "whatsapp" };
+  const daar: IntakeV2 = { ...basis, contact: "wanneer_nodig", vervoer: ["Fiets"] };
+  const r = samenvoegen(basis, hier, daar);
+  test("samenvoegen: wat aan één kant veranderde, gaat altijd mee", r.botsingen.length === 0 && r.mijn.uren === 16 && r.mijn.kanaal === "whatsapp" && r.mijn.contact === "wanneer_nodig" && (r.mijn.vervoer || []).join() === "Fiets");
+  test("samenvoegen: zonder botsing zijn beide uitkomsten gelijk", JSON.stringify(r.mijn) === JSON.stringify(r.opgeslagen));
+  const botst = samenvoegen(basis, { ...basis, uren: 16 }, { ...basis, uren: 20 });
+  test("samenvoegen: aan beide kanten anders veranderd is een botsing", botst.botsingen.join() === "uren" && botst.mijn.uren === 16 && botst.opgeslagen.uren === 20);
+  const zelfde = samenvoegen(basis, { ...basis, uren: 16 }, { ...basis, uren: 16 });
+  test("samenvoegen: aan beide kanten hetzelfde (verloren antwoord) is geen botsing", zelfde.botsingen.length === 0 && zelfde.mijn.uren === 16);
+  const gewist = samenvoegen(basis, { _versie: 2, uren: 12, contact: "regelmatig" }, basis);
+  test("samenvoegen: hier gewist blijft gewist", gewist.botsingen.length === 0 && gewist.mijn.notities === undefined && !("notities" in gewist.mijn));
+  const daarGewist = samenvoegen(basis, basis, { _versie: 2, uren: 12, contact: "regelmatig" });
+  test("samenvoegen: elders gewist en hier niet aangeraakt blijft gewist", daarGewist.botsingen.length === 0 && !("notities" in daarGewist.mijn));
+  const onbekend = samenvoegen(null, { _versie: 2, uren: 16, kanaal: "app" }, { _versie: 2, uren: 20, contact: "regelmatig" });
+  test("samenvoegen: basis onbekend: wat verschilt is een botsing, wat aan één kant staat gaat mee", onbekend.botsingen.join() === "contact,kanaal,uren" && onbekend.mijn.kanaal === "app" && onbekend.opgeslagen.contact === "regelmatig");
+  test("samenvoegen: basis onbekend en gelijk: geen botsing", samenvoegen(undefined, basis, { ...basis }).botsingen.length === 0);
+  const bron = samenvoegen({ _versie: 2, bevestigd: { talen: "klopt" } }, { _versie: 2, bevestigd: { talen: "klopt", vervoer: "aangepast" } }, { _versie: 2, bevestigd: { talen: "klopt", reisafstand_km: "klopt" } });
+  test("samenvoegen: bevestigingen per veld samengevoegd", JSON.stringify(bron.mijn.bevestigd) === JSON.stringify({ talen: "klopt", reisafstand_km: "klopt", vervoer: "aangepast" }) && bron.botsingen.length === 0);
+  test("samenvoegen: blijft versie 2", r.mijn._versie === 2 && botst.opgeslagen._versie === 2);
+  test("samenvoegen: lijsten en objecten op inhoud vergeleken", samenvoegen(basis, { ...basis, raster: { Ma: { avond: "ja" } } }, { ...basis, raster: { Ma: { avond: "ja" } } }).botsingen.length === 0);
+  test("vraag kort: bekende vraag en ingekort", vraagKort("uren") === "Hoeveel uur per week zou je het liefst werken?" && vraagKort("referentie").length <= 70 && vraagKort("onbekend_veld") === "onbekend_veld");
 }
 
 console.log(`\n${geslaagd} geslaagd, ${gefaald} gefaald`);

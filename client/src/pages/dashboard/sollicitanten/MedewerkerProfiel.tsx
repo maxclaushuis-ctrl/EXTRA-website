@@ -80,10 +80,10 @@ export function MedewerkerProfiel({ medewerkerId }: { medewerkerId: number }) {
         {p.taken.map((t) => <Rij key={t.naam} label={t.naam}>{lbl(TAAKNIVEAUS, t.niveau)}{t.voorbeeld ? ` · ${t.voorbeeld}` : ""}</Rij>)}
         {p.talen.map((t) => <Rij key={t.taal} label={t.taal}>{t.niveau ? lbl(TAALNIVEAUS, t.niveau) : "Niveau niet vastgesteld"} · {t.bron === "gesprek" ? "gehoord in het gesprek" : "zegt de kandidaat zelf"}</Rij>)}
       </Deel>
-      <Deel titel="Contact, Jixbee en EXTRAATJE">
+      <Deel titel={p.uitbetaling || p.extraatje ? "Contact, Jixbee en EXTRAATJE" : "Contact"}>
         <Rij label="Contact">{[lbl(CONTACT, p.contact.frequentie), p.contact.kanaal ? KANAAL_ZIN[p.contact.kanaal] : ""].filter(Boolean).join(", ") || "Nog niet bekend"}</Rij>
-        <Rij label="Uitbetaling">{lbl(UITBETALING, p.uitbetaling) || "Nog niet besproken"}</Rij>
-        <Rij label="EXTRAATJE">{lbl(EXTRAATJE, p.extraatje) || "Nog niet besproken"}</Rij>
+        {p.uitbetaling && <Rij label="Uitbetaling">{lbl(UITBETALING, p.uitbetaling)}</Rij>}
+        {p.extraatje && <Rij label="EXTRAATJE">{lbl(EXTRAATJE, p.extraatje)}</Rij>}
       </Deel>
       <Deel titel="Beoordeling interviewer en controles">
         {SCHUIVEN_V2.map((s) => <Rij key={s.code} label={s.naam}>{typeof b[s.code] === "number" ? `${b[s.code]} van 100` : "Niet beoordeeld"}</Rij>)}

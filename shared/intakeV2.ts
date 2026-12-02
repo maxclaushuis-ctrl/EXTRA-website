@@ -19,6 +19,7 @@
  */
 import { DAGDELEN, DAGEN_KORT, DISC, type Cel, type Check, type DiscLetter, type Raster } from "./sollicitantRegels";
 import { modelVoor } from "./kandidaatMatch";
+import { samenvattingEn, vul, type Taal } from "./intakeV2Taal";
 
 export const INTAKE_VERSIE = 2;
 
@@ -71,7 +72,10 @@ export const KEUZEFACTOREN = ["Uurloon", "Werktijden", "Reistijd", "Werkzaamhede
 export const BINDING = ["Waardering", "Duidelijke afspraken", "Een vertrouwd team", "Goede begeleiding", "Verantwoordelijkheid"];
 export const MAX_KEUZES = 2;
 
-export const START_HULP = ["Duidelijke uitleg vooraf", "Meelopen met een collega", "Een vast aanspreekpunt", "Zelf rustig rondkijken", "Meteen aan de slag"];
+/** Besluit Max 11 nov: de eerste drie staan er in elk geval in. Oude keuzes in bestaande dossiers blijven staan. */
+export const START_HULP = ["Een duidelijke briefing", "Een vast aanspreekpunt", "Samen met iemand anders van EXTRA", "Eerst meelopen met een ervaren collega", "Zelf rustig de werkplek verkennen", "Meteen zelfstandig aan de slag"];
+/** Vaste lijst certificaten (besluit Max 11 nov), met "Anders" voor wat er niet in staat. */
+export const CERTIFICATEN = ["Heftruckcertificaat", "Reachtruckcertificaat", "VCA", "HACCP", "BHV", "EHBO", "Sociale Hygiëne"];
 export const LOCATIES = [{ code: "vast", label: "Liefst vertrouwde plekken" }, { code: "afwisseling", label: "Juist afwisseling" }, { code: "geen_voorkeur", label: "Geen voorkeur" }] as const;
 export const SAMENWERKEN = [{ code: "team", label: "Liefst in een team" }, { code: "zelfstandig", label: "Liefst zelfstandig" }, { code: "beide", label: "Allebei prima" }] as const;
 export const CONTACT = [{ code: "regelmatig", label: "Regelmatig even inchecken" }, { code: "wanneer_nodig", label: "Vooral wanneer nodig" }, { code: "geen_voorkeur", label: "Geen voorkeur" }] as const;
@@ -95,7 +99,13 @@ export const PATROON = [{ code: "vast", label: "Meestal een vast patroon" }, { c
 export const AANKONDIGING = [{ code: "dag", label: "Een dag van tevoren is prima" }, { code: "paar_dagen", label: "Een paar dagen" }, { code: "week", label: "Een week" }, { code: "langer", label: "Langer dan een week" }, { code: "geen_voorkeur", label: "Geen voorkeur" }] as const;
 export const LASTMINUTE = [{ code: "ja", label: "Ja, bel maar" }, { code: "soms", label: "Soms" }, { code: "nee", label: "Liever niet" }] as const;
 
-export const APP_UITLEG = ["Diensten bekijken en reageren", "Beschikbaarheid bijhouden", "Contact en afmelden", "Uitbetaling en Jixbee", "EXTRAATJE"];
+/**
+ * Ingekort op 30 november 2026 (besluit Max): de kandidaten zijn al voorgekwalificeerd door Job. Uit het formulier zijn
+ * de zekerheid en onderbouwing van het werkprofiel, "Hoe ver van tevoren hoor je het liefst wanneer je werkt?", de vragen
+ * over dagbetaling en EXTRAATJE en de twee vinkjes daarover. De velden, lijsten en vraagteksten hieronder blijven bestaan:
+ * eerdere gesprekken houden hun antwoorden en de kaarten laten ze zien waar ze ingevuld zijn.
+ */
+export const APP_UITLEG = ["Diensten bekijken en reageren", "Beschikbaarheid bijhouden", "Contact en afmelden"];
 export const UITBETALING = [{ code: "dagbetaling", label: "Dagbetaling" }, { code: "maandelijks", label: "Maandelijks is prima" }, { code: "geen_voorkeur", label: "Nog geen voorkeur" }] as const;
 export const EXTRAATJE = [{ code: "ja", label: "Ja" }, { code: "misschien", label: "Misschien" }, { code: "nee", label: "Nee" }] as const;
 
@@ -132,6 +142,8 @@ export interface IntakeV2 {
 
   /** Vrije notities van de interviewer. Geen BSN, IBAN of documentnummers. */
   notities?: string;
+  /** De taal waarin het gesprek wordt gevoerd (schakelaar NL / EN). Leeg: de taal van het gesprek met Job, anders Nederlands. */
+  gesprekstaal?: Taal;
 
   // Opening
   cv_bekeken?: boolean;
@@ -178,7 +190,8 @@ export interface IntakeV2 {
   rijbewijs?: "ja" | "nee" | null;
   voertuig?: "ja" | "nee" | null;
   kleding?: "aanwezig" | "regelen" | "bespreken" | null;
-  certificaten?: { naam: string; geldig_tot?: string }[];
+  /** naam uit CERTIFICATEN, of vrije tekst bij anders: true. */
+  certificaten?: { naam: string; geldig_tot?: string; anders?: boolean }[];
   id_gezien?: "Gezien" | "Niet gezien";
   werkrecht?: "geen_twv" | "twv_nodig" | "nog_controleren";
   acties?: Actie[];
@@ -266,6 +279,7 @@ export const VRAGEN: Record<string, string> = {
   referentie: "Wie kan iets vertellen over hoe jij werkt, en mogen we die persoon benaderen?",
   vragen: "Wat wil je verder nog weten over werken via EXTRA?",
   notities: "Notities van de interviewer",
+  gesprekstaal: "Taal van het gesprek",
   communicatief: "Beoordeling: communicatieve vaardigheden",
   representatief: "Beoordeling: representatief",
   indruk: "Beoordeling: algehele indruk",
@@ -293,6 +307,10 @@ function modellen(f: FunctieCtx) {
     if (!uit.some((x) => x.sleutel === m.sleutel)) uit.push(m);
   }
   return uit;
+}
+/** De namen van de gekozen functies, de hoofdfunctie eerst (voor het profiel naar Planboard). */
+export function functieNamen(f: FunctieCtx): string[] {
+  return modellen(f).map((m) => m.naam);
 }
 const hoofd = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 
@@ -336,10 +354,27 @@ export function functievragen(f: FunctieCtx): string[] {
   return uit.slice(0, 2);
 }
 
-/** Functies waarbij werkkleding besproken wordt. */
+/**
+ * Werkkleding per functie (besluit Max 11 nov). Banqueting valt onder bediening.
+ * Afwas en functies zonder afspraak: geen vraag.
+ */
+export const KLEDING_PER_FUNCTIE = {
+  bediening: "Wit hemd, zwarte pantalon en nette zwarte schoenen",
+  housekeeping: "Zwarte broek, zwart T-shirt en zwarte schoenen zonder logo's",
+  frontoffice: "Witte blouse, zwarte pantalon en nette zwarte schoenen",
+  keuken: "Koksbuis, koksbroek, veiligheidsschoenen en een messenset",
+  logistiek: "Veiligheidsschoenen",
+} as const;
 export function kledingTekst(f: FunctieCtx): string | null {
-  if (f.functie === "horecamedewerker" && !f.afwas) return "Wit hemd, zwarte pantalon en nette zwarte schoenen";
-  if (f.functie === "logistiek") return "Veiligheidsschoenen";
+  if (f.afwas) return null;
+  if (f.functie === "logistiek") return KLEDING_PER_FUNCTIE.logistiek;
+  const m = modelVoor(f.eersteKeus, f.functie, f.label).sleutel;
+  if (m === "housekeeping") return KLEDING_PER_FUNCTIE.housekeeping;
+  if (m === "frontoffice") return KLEDING_PER_FUNCTIE.frontoffice;
+  if (m === "kok") return KLEDING_PER_FUNCTIE.keuken;
+  if (m === "afwas") return null;
+  if (m === "orderpicken" || m === "heftruck") return KLEDING_PER_FUNCTIE.logistiek;
+  if (f.functie === "horecamedewerker" || m === "bediening" || m === "events") return KLEDING_PER_FUNCTIE.bediening;
   return null;
 }
 
@@ -405,9 +440,10 @@ export function voorbereiding(v: Voortraject): Voorbereiding {
   return { bekend, ontbreekt, tegenstrijdig, bespreekpunten, werkgever: laatste?.werkgever || null };
 }
 
-/** De kernvraag bij Ervaring: met de werkgever als die echt bekend is, anders neutraal. */
-export function ervaringsvraag(werkgever: string | null): string {
-  return werkgever ? `Je hebt bij ${werkgever} gewerkt. Hoe zag een normale dienst er voor jou uit?` : "Hoe zag een normale dienst er voor jou uit op je laatste werkplek?";
+/** De kernvraag bij Ervaring: met de werkgever als die echt bekend is, anders neutraal. In de taal van het gesprek. */
+export function ervaringsvraag(werkgever: string | null, taal: Taal = "nl"): string {
+  return werkgever ? vul(taal, "Je hebt bij {werkgever} gewerkt. Hoe zag een normale dienst er voor jou uit?", { werkgever })
+    : vul(taal, "Hoe zag een normale dienst er voor jou uit op je laatste werkplek?", {});
 }
 
 const TAALWOORDEN: [RegExp, string][] = [[/nederlands|dutch/i, "Nederlands"], [/engels|english/i, "Engels"], [/arabisch|arabic/i, "Arabisch"], [/duits|german/i, "Duits"], [/frans|french/i, "Frans"], [/spaans|spanish/i, "Spaans"], [/pools|polish/i, "Pools"], [/turks|turkish/i, "Turks"], [/portugees|portuguese/i, "Portugees"], [/italiaans|italian/i, "Italiaans"]];
@@ -529,8 +565,14 @@ export function patroonKort(i: IntakeV2): string {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
-/** De samenvatting die de interviewer voorleest: hoogstens drie regels, alleen uit antwoorden. */
-export function samenvattingRegels(i: IntakeV2, voornaam: string): string[] {
+/** De samenvatting die de interviewer voorleest: hoogstens drie regels, alleen uit antwoorden. In de taal van het gesprek. */
+export function samenvattingRegels(i: IntakeV2, voornaam: string, taal: Taal = "nl"): string[] {
+  if (taal === "en") {
+    return samenvattingEn({
+      prioriteiten: keuzes(i.prioriteiten, i.prioriteiten_anders), keuzefactoren: keuzes(i.keuzefactoren, i.keuzefactoren_anders),
+      uren: i.uren, uren_min: i.uren_min, uren_max: i.uren_max, locaties: i.locaties, contact: i.contact, niet_terug: i.niet_terug, niet_terug_soort: i.niet_terug_soort,
+    });
+  }
   const uit: string[] = [];
   const pr = keuzes(i.prioriteiten, i.prioriteiten_anders);
   const loc = i.locaties === "vast" ? "werk je het liefst op vertrouwde plekken" : i.locaties === "afwisseling" ? "vind je afwisseling juist leuk" : "";
@@ -570,7 +612,8 @@ export interface WerkprofielKaart { kleuren: DiscLetter[]; titel: string; status
 export function werkprofielKaart(i: IntakeV2): WerkprofielKaart {
   const p = i.werkprofiel || {};
   const kleuren = (p.kleuren || []).filter((k) => !!DISC[k]).slice(0, 2);
-  const status = p.status || (kleuren.length ? "voorlopig" : null);
+  // De status wordt niet meer gevraagd: alleen wat in een eerder gesprek is vastgelegd, telt.
+  const status = p.status || null;
   const titel = status === "onvoldoende" ? "Onvoldoende informatie" : kleuren.length ? kleuren.map((k) => KLEUR_WERK[k].label).join(" · ") : status === "gemengd" ? "Gemengd" : "Nog niet vastgesteld";
   return { kleuren: status === "onvoldoende" ? [] : kleuren, titel, status, statusLabel: status ? label(PROFIEL_STATUS, status) : "", onderbouwing: (p.onderbouwing || "").trim() };
 }
@@ -749,6 +792,56 @@ export function wijzigingen(oud: IntakeV2 | null | undefined, nieuw: IntakeV2): 
     uit.push({ vraag: k, waarde: (nieuw as any)[k] ?? null, bron: v === "klopt" ? ((nieuw.bronnen?.[k] as Bron) || "gesprek") : "gesprek", status: v === "klopt" ? "bevestigd" : "aangepast" });
   }
   return uit;
+}
+
+// ─── Twee versies samenvoegen ───────────────────────────────────────────────
+
+export interface Samengevoegd {
+  /** De samengevoegde intake: wat elders is bewaard, met de eigen wijzigingen erbij. Bij een botsing wint hier de eigen versie. */
+  mijn: IntakeV2;
+  /** Dezelfde samenvoeging, maar bij een botsing wint de elders bewaarde versie. */
+  opgeslagen: IntakeV2;
+  /** Antwoorden die aan beide kanten anders zijn veranderd: daar moet iemand kiezen. */
+  botsingen: string[];
+}
+
+/**
+ * Voegt niet verstuurd werk samen met een versie die intussen elders is bewaard (een ander tabblad, een collega,
+ * of een verzoek waarvan het antwoord verloren ging). `basis` is de laatste stand die dit apparaat van de server
+ * kende; null of undefined als die onbekend is. Wat maar aan één kant is veranderd, gaat altijd mee: er wordt
+ * niets stil weggegooid. Alleen wat aan beide kanten anders is veranderd, is een botsing.
+ */
+export function samenvoegen(basis: IntakeV2 | null | undefined, mijn: IntakeV2, opgeslagen: IntakeV2): Samengevoegd {
+  const bekend = basis !== null && basis !== undefined;
+  const b = (basis || {}) as Record<string, unknown>;
+  const m = mijn as Record<string, unknown>, o = opgeslagen as Record<string, unknown>;
+  const uitMijn: Record<string, unknown> = { ...o }, uitOpgeslagen: Record<string, unknown> = { ...o };
+  const botsingen: string[] = [];
+  const zet = (doel: Record<string, unknown>, k: string, v: unknown) => { if (v === undefined) delete doel[k]; else doel[k] = v; };
+  for (const k of Array.from(new Set([...Object.keys(m), ...Object.keys(o)]))) {
+    if (k === "_versie") continue;
+    if (k === "bronnen" || k === "bevestigd") {
+      // Per veld: wat hier is veranderd, gaat mee.
+      const bm = (m[k] || {}) as Record<string, unknown>, bb = (b[k] || {}) as Record<string, unknown>;
+      const samen = { ...((o[k] || {}) as Record<string, unknown>) };
+      for (const sub of Object.keys(bm)) if (!bekend || !gelijk(bm[sub], bb[sub])) samen[sub] = bm[sub];
+      if (Object.keys(samen).length) { uitMijn[k] = samen; uitOpgeslagen[k] = samen; }
+      continue;
+    }
+    if (gelijk(m[k], o[k])) continue;
+    const mijnVeranderd = !bekend || !gelijk(m[k], b[k]);
+    const daarVeranderd = !bekend || !gelijk(o[k], b[k]);
+    if (mijnVeranderd && !daarVeranderd) { zet(uitMijn, k, m[k]); zet(uitOpgeslagen, k, m[k]); }
+    else if (mijnVeranderd && daarVeranderd) { botsingen.push(k); zet(uitMijn, k, m[k]); }
+    // Alleen elders veranderd: die versie staat er al in.
+  }
+  return { mijn: { ...uitMijn, _versie: 2 } as IntakeV2, opgeslagen: { ...uitOpgeslagen, _versie: 2 } as IntakeV2, botsingen: botsingen.sort() };
+}
+
+/** De vraag bij een antwoord, kort genoeg voor een lijstje in een melding. */
+export function vraagKort(veld: string): string {
+  const t = VRAGEN[veld] || veld;
+  return t.length > 70 ? `${t.slice(0, 67).trimEnd()}...` : t;
 }
 
 /** Schoont wat de browser stuurt: alleen een object met _versie 2, begrensd in omvang. */

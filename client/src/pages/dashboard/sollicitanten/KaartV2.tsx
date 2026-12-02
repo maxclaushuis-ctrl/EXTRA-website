@@ -14,6 +14,7 @@ import {
   weekpatroon, werkprofielKaart, werkvoorkeuren, type BeoordelingV2, type FunctieCtx, type IntakeV2,
 } from "@shared/intakeV2";
 import type { KaartData } from "./Kaart";
+import { CONTRACTEN, MAILTALEN, templateVoorstel, type Contract, type Functiegroep, type Mailtaal, type OudeScores, type TemplateKeuze } from "@shared/onboardingDoorzetten";
 import { Chip, Dialoog, Kaartje, Knop, api, kortDatum, melding, tijdstip } from "./gedeeld";
 
 const lbl = (l: readonly { code: string; label: string }[], code: unknown) => l.find((x) => x.code === code)?.label || "";
@@ -32,7 +33,7 @@ export function KpiRijV2({ intake, f, cvUitleg, voornaam }: { intake: IntakeV2; 
           <label>{x.label.toUpperCase()}</label>
           <strong>{x.kleuren?.map((l) => <span key={l} title={KLEUR_WERK[l].label} style={{ width: 12, height: 12, borderRadius: 6, background: DISC[l].kleur, display: "inline-block", flex: "none" }} />)}{x.hoofd}</strong>
           {x.label === "Werkprofiel"
-            ? <small>{wp.status ? `${wp.statusLabel} · ` : ""}<button className="sv-knop sv-knop-link" style={{ fontSize: 12.5, height: "auto" }} onClick={() => setOpen(true)}>Bekijk onderbouwing</button></small>
+            ? <small>{wp.status ? `${wp.statusLabel} · ` : ""}<button className="sv-knop sv-knop-link" style={{ fontSize: 12.5, height: "auto" }} onClick={() => setOpen(true)}>{wp.onderbouwing ? "Bekijk onderbouwing" : "Bekijk voorkeuren"}</button></small>
             : <small>{x.sub}</small>}
         </Kaartje>
       ))}
@@ -53,8 +54,8 @@ function WerkprofielUitleg({ intake, voornaam }: { intake: IntakeV2; voornaam: s
     <p className="sv-sub" style={{ marginBottom: 12 }}>Een samenvatting van wat {voornaam} zelf zei over werken. Geen test en geen selectiecriterium. De kleuren koos de interviewer; ze zijn niet uitgerekend.</p>
     <dl className="sv-gegevens" style={{ marginBottom: 14 }}>
       <dt>Kleuren</dt><dd>{wp.kleuren.length ? wp.kleuren.map((l) => <span key={l} style={{ display: "inline-flex", alignItems: "center", gap: 6, marginRight: 12 }}><i style={{ width: 10, height: 10, borderRadius: 5, background: DISC[l].kleur, display: "inline-block" }} />{KLEUR_WERK[l].label}</span>) : wp.titel}</dd>
-      <dt>Status</dt><dd>{wp.statusLabel || "Niet vastgesteld"}</dd>
-      <dt>Onderbouwing</dt><dd>{wp.onderbouwing || "Geen onderbouwing ingevuld"}</dd>
+      {wp.statusLabel && <><dt>Status</dt><dd>{wp.statusLabel}</dd></>}
+      {wp.onderbouwing && <><dt>Onderbouwing</dt><dd>{wp.onderbouwing}</dd></>}
     </dl>
     <p className="sv-lbl">UITGESPROKEN VOORKEUREN, MET HET ANTWOORD WAAR HET UIT KOMT</p>
     {v.length ? <dl className="sv-gegevens">{v.map((x) => <Fragment key={x.tekst}><dt style={{ maxWidth: 240 }}>{x.bron}</dt><dd>{x.tekst}</dd></Fragment>)}</dl> : <p className="sv-grijs">Geen voorkeuren vastgelegd.</p>}
@@ -241,7 +242,10 @@ export function IntakeSamenvattingV2({ intake: i, voornaam, kandidaatId }: { int
   const lijst = (x: unknown) => (Array.isArray(x) && x.length ? x.join(", ") : "Nog niet bekend");
   const r = i.referentie;
   const delen: [string, [string, ReactNode][]][] = [
-    ["Opening", [["Aanleiding", of(i.aanleiding, "Niet genoteerd")]]],
+    ["Opening", [
+      ...(i.gesprekstaal === "en" ? [["Taal van het gesprek", "Engels"] as [string, ReactNode]] : []),
+      ["Aanleiding", of(i.aanleiding, "Niet genoteerd")],
+    ]],
     ["Talen", (i.talen || []).length ? (i.talen || []).map((t) => [t.taal, `${t.niveau ? lbl(TAALNIVEAUS, t.niveau) : "Niveau nog niet vastgesteld"} · ${t.bron === "gesprek" ? "gehoord in het gesprek" : "zegt de kandidaat zelf"}`] as [string, ReactNode]) : [["Talen", "Nog niet bekend"]]],
     ["Ervaring", [
       ["Ervaring in de functie", of(i.ervaring_duur)],
@@ -284,7 +288,7 @@ export function IntakeSamenvattingV2({ intake: i, voornaam, kandidaatId }: { int
       ...weekpatroon(i).map((d) => [d.dag, d.tekst] as [string, ReactNode]),
       ["Patroon", of(lbl(PATROON, i.patroon))],
       ["Kan beginnen", i.startdatum ? datumInWoorden(i.startdatum) : "Nog niet bekend"],
-      ["Hoort het liefst", of(lbl(AANKONDIGING, i.aankondiging), "Niet besproken")],
+      ...(i.aankondiging ? [["Hoort het liefst", lbl(AANKONDIGING, i.aankondiging)] as [string, ReactNode]] : []),
       ["Lastminute", of(lbl(LASTMINUTE, i.lastminute), "Niet besproken")],
       ["Besproken op", i.beschikbaarheid_bevestigd_op ? datumInWoorden(i.beschikbaarheid_bevestigd_op) : "Niet vastgelegd"],
     ]],
@@ -292,8 +296,8 @@ export function IntakeSamenvattingV2({ intake: i, voornaam, kandidaatId }: { int
       ["Samenvatting", i.samenvatting === "klopt" ? "Klopt volgens de kandidaat" : i.samenvatting === "aangepast" ? `Aangepast: ${i.samenvatting_correctie || "zonder toelichting"}` : i.samenvatting === "niet_bevestigd" ? "Nog niet bevestigd" : "Niet voorgelegd"],
       ...(samenvattingRegels(i, voornaam).map((t, n) => [n === 0 ? "Voorgelezen" : "", t] as [string, ReactNode])),
       ["App uitgelegd", lijst(i.app_uitleg)],
-      ["Uitbetaling", of(lbl(UITBETALING, i.uitbetaling), "Nog niet besproken")],
-      ["EXTRAATJE", of(lbl(EXTRAATJE, i.extraatje), "Nog niet besproken")],
+      ...(i.uitbetaling ? [["Uitbetaling", lbl(UITBETALING, i.uitbetaling)] as [string, ReactNode]] : []),
+      ...(i.extraatje ? [["EXTRAATJE", lbl(EXTRAATJE, i.extraatje)] as [string, ReactNode]] : []),
       ["Referentie", !r ? "Niet besproken" : r.geen ? "Geen geschikte referentie" : r.later ? "Levert later aan" : `${[r.naam, r.relatie].filter(Boolean).join(", ") || "Naam niet ingevuld"} · ${r.toestemming === true ? "mag benaderd worden" : r.toestemming === false ? "geen toestemming om te bellen" : "toestemming niet vastgelegd"}`],
       ["Vraag van de kandidaat", of(i.vragen, "Geen")],
       ...(i.notities?.trim() ? [["Notities", i.notities] as [string, ReactNode]] : []),
@@ -344,20 +348,111 @@ export function Historie({ kandidaatId }: { kandidaatId: number }) {
 
 // ─── Onboarding: naar het medewerkersdossier ────────────────────────────────
 
+type OnboardingInfo = {
+  templates: TemplateKeuze[]; opdrachtgevers: string[]; functiegroep: Functiegroep | null;
+  taal: Mailtaal | null; opdrachtgever: string | null; email: string | null;
+  mail: "aan" | "uit" | "mailvenster" | "geblokkeerd"; planbord: "aan" | "uit" | "testomgeving";
+};
+const CONTRACT_NAAM: Record<Contract, string> = { oproepkracht: "Oproepkracht", parttimer: "Parttimer", fulltimer: "Fulltimer" };
+
+/**
+ * Van Onboarding naar Medewerkers (overstap 1 januari 2027, akkoord Max 30 nov 2026). Het venster vraagt wat het
+ * oude venster "Aannemen als medewerker" ook vroeg; de taal is verplicht. Wat mislukte, kan hier opnieuw.
+ * `start`: het venster meteen openen (vanuit het Onboarding-overzicht).
+ */
 export function MedewerkerKaart({ data, bijgewerkt }: { data: KaartData; bijgewerkt: () => void }) {
   const [bezig, setBezig] = useState(false);
+  const [open, setOpen] = useState<null | "aanmaken" | "mail">(null);
+  const [info, setInfo] = useState<OnboardingInfo | null>(null);
+  const [taal, setTaal] = useState<Mailtaal | "">("");
+  const [opdrachtgever, setOpdrachtgever] = useState("");
+  const [contract, setContract] = useState<Contract | "">("");
+  const [start, setStart] = useState("");
+  // null: het voorstel volgen. Een tekst: de planner koos zelf ("" is bewust geen mail).
+  const [eigenKeuze, setEigenKeuze] = useState<string | null>(null);
   const k = data.kandidaat;
   const m = data.medewerker;
+  const stand = data.onboardingStand || null;
+  const nieuweFlow = data.nieuweFlow !== false;
+
+  async function openen(soort: "aanmaken" | "mail") {
+    setOpen(soort); setInfo(null); setEigenKeuze(null);
+    try {
+      const r = await api<OnboardingInfo>(`/api/sollicitanten/onboardingmail/${k.id}`);
+      setInfo(r); setTaal(r.taal || ""); setOpdrachtgever(r.opdrachtgever || "");
+    } catch (e: any) { melding(e.message); setOpen(null); }
+  }
+  const voorstel = info ? templateVoorstel(info.templates, { taal: taal || null, opdrachtgever, functiegroep: info.functiegroep }) : null;
+  const keuze = eigenKeuze !== null ? eigenKeuze : voorstel ? String(voorstel.id) : "";
+  const geenPassend = !!info && !!taal && !voorstel && eigenKeuze === null;
+
   async function maak() {
-    if (bezig) return;
+    if (bezig || !taal) return;
     setBezig(true);
     try {
-      const r = await api<{ nieuw: boolean; gekoppeld?: boolean }>(`/api/sollicitanten/medewerker/${k.id}`, { method: "POST" });
-      melding(r.nieuw ? `${k.voornaam} staat nu in Medewerkers.` : r.gekoppeld ? "Gekoppeld aan de bestaande medewerker." : `${k.voornaam} stond al in Medewerkers.`);
+      const r = await api<{ nieuw: boolean; gekoppeld?: boolean; melding?: string }>(`/api/sollicitanten/medewerker/${k.id}`, {
+        method: "POST", body: { templateId: keuze ? Number(keuze) : null, taal, opdrachtgever: opdrachtgever.trim() || null, contractType: contract || null, startDate: start || null },
+      });
+      melding(r.melding || (r.nieuw ? `${k.voornaam} staat nu in Medewerkers.` : r.gekoppeld ? "Gekoppeld aan de bestaande medewerker. Er is niets verstuurd." : `${k.voornaam} stond al in Medewerkers. Er is niets verstuurd.`));
+      setOpen(null);
       bijgewerkt();
     } catch (e: any) { melding(e.message); }
     finally { setBezig(false); }
   }
+  async function stuurMail() {
+    if (bezig || !keuze) return;
+    setBezig(true);
+    try {
+      const r = await api<{ melding: string }>(`/api/sollicitanten/medewerker/${k.id}/mail`, { method: "POST", body: { templateId: Number(keuze) } });
+      melding(r.melding); setOpen(null); bijgewerkt();
+    } catch (e: any) { melding(e.message); }
+    finally { setBezig(false); }
+  }
+  async function opnieuwPlanbord() {
+    if (bezig) return;
+    setBezig(true);
+    try {
+      const r = await api<{ melding: string }>(`/api/sollicitanten/medewerker/${k.id}/planbord`, { method: "POST", body: {} });
+      melding(r.melding); bijgewerkt();
+    } catch (e: any) { melding(e.message); }
+    finally { setBezig(false); }
+  }
+
+  const mailTekst = !info ? "" : info.mail === "mailvenster" ? "Testomgeving: de mail komt alleen in het mailvenster, niet bij de kandidaat."
+    : info.mail === "geblokkeerd" ? "Testomgeving: mail staat aan, dus er wordt hier geen onboardingmail verstuurd."
+    : info.mail === "uit" ? "Mail staat uit op deze omgeving; de mail wordt niet echt verstuurd." : `Gaat naar ${info.email || "het e-mailadres van de kandidaat"}.`;
+  const planbordTekst = !info ? "" : info.planbord === "testomgeving" ? "Testomgeving: er gaat niets naar Planboard."
+    : info.planbord === "uit" ? "De koppeling met Planboard is op deze omgeving niet ingesteld." : "Gaat via de bestaande koppeling naar Planboard.";
+  const templateKeuze = info && (
+    <>
+      <select className="sv-invoer" value={keuze} onChange={(e) => setEigenKeuze(e.target.value)} aria-label="Onboardingmail">
+        {open === "aanmaken" && <option value="">Geen onboardingmail versturen</option>}
+        {open === "mail" && !keuze && <option value="">Kies een template</option>}
+        {info.templates.map((t) => <option key={t.id} value={t.id}>{t.naam} · {t.taal}{t.opdrachtgever ? ` · ${t.opdrachtgever}` : ""}{voorstel && t.id === voorstel.id ? " (voorstel)" : ""}</option>)}
+      </select>
+      {!info.templates.length && <small>Er staat nog geen actieve template met inhoud klaar. Maak er een onder Campagnes, Onboarding.</small>}
+      {geenPassend && info.templates.length > 0 && <small>Er is geen passende template in het {taal}. Kies er zelf een, of kies bewust "Geen onboardingmail versturen".</small>}
+    </>
+  );
+
+  // Wie eerder is aangenomen (oude route, of van vóór de overstap): geen knoppen, zodat er nooit iets dubbel uitgaat.
+  if (!nieuweFlow) {
+    return (
+      <Kaartje className="sv-besluitkaart">
+        <div className="sv-besluit">
+          <div>
+            <h3>Eerder aangenomen</h3>
+            <p className="sv-grijs" style={{ marginTop: 4 }}>{m
+              ? `${k.voornaam} staat in Medewerkers (status: ${m.status}) en is aangenomen buiten de nieuwe flow om. De onboardingmail en Planboard zijn destijds via de oude route gegaan.`
+              : `${k.voornaam} is aangenomen buiten de nieuwe flow om, en er is geen medewerker aan dit dossier gekoppeld. Kijk dit na in het oude overzicht Medewerkers.`}</p>
+          </div>
+          <Chip soort={m ? "ok" : "waarschuw"}>{m ? "In Medewerkers" : "Nakijken"}</Chip>
+        </div>
+      </Kaartje>
+    );
+  }
+
+  const mailOk = stand?.mail.status === "verzonden", plbOk = stand?.planbord.status === "verzonden";
   return (
     <Kaartje className="sv-besluitkaart">
       <div className="sv-besluit">
@@ -365,15 +460,116 @@ export function MedewerkerKaart({ data, bijgewerkt }: { data: KaartData; bijgewe
           <h3>Medewerkersdossier</h3>
           <p className="sv-grijs" style={{ marginTop: 4 }}>{m
             ? `${k.voornaam} staat in Medewerkers (status: ${m.status}). De antwoorden, de beoordeling en de voorkeuren uit het gesprek blijven in dit dossier staan en zijn vanuit het medewerkersdossier te openen.`
-            : `Maak ${k.voornaam} aan in Medewerkers. De antwoorden, de beoordeling en de voorkeuren uit het gesprek gaan mee; er wordt niets verstuurd.`}</p>
+            : `Maak ${k.voornaam} aan in Medewerkers. Daarbij gaat de onboardingmail uit en wordt ${k.voornaam} doorgezet naar Planboard. De antwoorden uit het gesprek blijven in dit dossier.`}</p>
+          {m && stand && (
+            <p style={{ marginTop: 8, fontSize: 13.5 }}>
+              <b>Onboardingmail:</b> {mailOk ? `verstuurd${stand.mail.at ? ` op ${kortDatum(stand.mail.at)}` : ""}${stand.mail.uitleg ? ` (${stand.mail.uitleg})` : ""}` : stand.mail.uitleg ? `niet verstuurd: ${stand.mail.uitleg}` : "nog niet verstuurd"}
+              <br /><b>Planboard:</b> {plbOk ? `doorgezet${stand.planbord.at ? ` op ${kortDatum(stand.planbord.at)}` : ""}${stand.planbord.uitleg ? ` (${stand.planbord.uitleg})` : ""}` : stand.planbord.status === "mislukt" ? "niet gelukt, Planboard gaf een fout" : stand.planbord.uitleg ? `niet doorgezet: ${stand.planbord.uitleg}` : "nog niet doorgezet"}
+            </p>
+          )}
         </div>
-        {m ? <Chip soort="ok">✓ Medewerker aangemaakt</Chip> : <Knop soort="donker" disabled={bezig} onClick={maak}>Medewerker aanmaken</Knop>}
+        <div className="sv-rij" style={{ gap: 8, flexWrap: "wrap", justifyContent: "flex-end" }}>
+          {!m && <Knop soort="donker" disabled={bezig} onClick={() => openen("aanmaken")}>Medewerker aanmaken</Knop>}
+          {m && !plbOk && <Knop disabled={bezig} onClick={opnieuwPlanbord}>{bezig ? "Bezig..." : "Opnieuw naar Planboard"}</Knop>}
+          {m && !mailOk && <Knop disabled={bezig} onClick={() => openen("mail")}>Mail versturen</Knop>}
+          {m && mailOk && plbOk && <Chip soort="ok">✓ Medewerker aangemaakt</Chip>}
+        </div>
       </div>
+      {open === "aanmaken" && (
+        <Dialoog titel={`${k.voornaam} aanmaken als medewerker`} sluit={() => !bezig && setOpen(null)} breed={620}>
+          {!info ? <p className="sv-grijs">Laden...</p> : <>
+            <ol className="sv2-drie">
+              <li><b>Gegevens voor de start</b>
+                <div className="sv2-start">
+                  <label>Taal van de mail (verplicht)
+                    <select className="sv-invoer" value={taal} onChange={(e) => { setTaal(e.target.value as Mailtaal | ""); setEigenKeuze(null); }}>
+                      <option value="">Kies een taal</option>
+                      {MAILTALEN.map((t) => <option key={t} value={t}>{t}</option>)}
+                    </select>
+                  </label>
+                  <label>Opdrachtgever
+                    <input className="sv-invoer" list="sv2-opdrachtgevers" value={opdrachtgever} onChange={(e) => { setOpdrachtgever(e.target.value); setEigenKeuze(null); }} placeholder="Nog niet bekend" />
+                    <datalist id="sv2-opdrachtgevers">{info.opdrachtgevers.map((o) => <option key={o} value={o} />)}</datalist>
+                  </label>
+                  <label>Contract
+                    <select className="sv-invoer" value={contract} onChange={(e) => setContract(e.target.value as Contract | "")}>
+                      <option value="">Nog niet bekend</option>
+                      {CONTRACTEN.map((c) => <option key={c} value={c}>{CONTRACT_NAAM[c]}</option>)}
+                    </select>
+                  </label>
+                  <label>Startdatum
+                    <input className="sv-invoer" type="date" value={start} onChange={(e) => setStart(e.target.value)} />
+                  </label>
+                </div>
+                <span>Opdrachtgever kiest de juiste mail en staat in Planboard. Contract en startdatum vullen in Planboard het contract alvast in; de startdatum komt ook in de mail.</span>
+              </li>
+              <li><b>Onboardingmail</b><span>{mailTekst}</span>{templateKeuze}</li>
+              <li><b>Planboard</b><span>{planbordTekst} Mee gaan: contactgegevens, de gegevens hierboven, de beoordeling, ervaring, talen, wat {k.voornaam} zelfstandig kan, de referentie en het cv.</span></li>
+            </ol>
+            <div className="sv-rij" style={{ justifyContent: "flex-end", gap: 10, marginTop: 18 }}>
+              <Knop disabled={bezig} onClick={() => setOpen(null)}>Annuleren</Knop>
+              <Knop soort="donker" disabled={bezig || !taal} onClick={maak}>{bezig ? "Bezig..." : !taal ? "Kies eerst de taal" : keuze ? "Aanmaken en versturen" : "Aanmaken zonder mail"}</Knop>
+            </div>
+          </>}
+        </Dialoog>
+      )}
+      {open === "mail" && (
+        <Dialoog titel={`Onboardingmail voor ${k.voornaam}`} sluit={() => !bezig && setOpen(null)} breed={560}>
+          {!info ? <p className="sv-grijs">Laden...</p> : <>
+            <p className="sv-grijs" style={{ marginBottom: 10 }}>{mailTekst}</p>
+            <div className="sv2-drie" style={{ display: "block" }}>{templateKeuze}</div>
+            <div className="sv-rij" style={{ justifyContent: "flex-end", gap: 10, marginTop: 18 }}>
+              <Knop disabled={bezig} onClick={() => setOpen(null)}>Annuleren</Knop>
+              <Knop soort="donker" disabled={bezig || !keuze} onClick={stuurMail}>{bezig ? "Bezig..." : "Mail versturen"}</Knop>
+            </div>
+          </>}
+        </Dialoog>
+      )}
+    </Kaartje>
+  );
+}
+
+/** Scores uit het oude sollicitatieformulier, alleen lezen. De softskills staan onder Communicatieve vaardigheden (besluit Max, 30 nov 2026). */
+export function OudeScoresKaart({ scores, datum }: { scores: OudeScores; datum?: string | null }) {
+  const rijen: { naam: string; uitleg: string; v: number | null }[] = [
+    { naam: "Communicatieve vaardigheden", uitleg: "Softskills uit het oude formulier", v: scores.communicatief },
+    { naam: "Bediening", uitleg: "Oude vaardigheidsscore", v: scores.bediening },
+    { naam: "Bar", uitleg: "Oude vaardigheidsscore", v: scores.bar },
+    { naam: "Diner", uitleg: "Oude vaardigheidsscore", v: scores.diner },
+  ].filter((r) => r.v !== null);
+  return (
+    <Kaartje titel="Scores uit het oude formulier" rechts={<span className="sv-grijs" style={{ fontSize: 12.5 }}>Oud formulier{datum ? `, gesprek van ${kortDatum(datum)}` : ""}</span>}>
+      {rijen.map((r) => (
+        <div key={r.naam} className="sv2-oud">
+          <span><b>{r.naam}</b><small>{r.uitleg}</small></span>
+          <strong>{r.v}</strong>
+        </div>
+      ))}
     </Kaartje>
   );
 }
 
 export const CSS_V2 = `
+.sv .sv2-drie{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:14px;counter-reset:d}
+.sv .sv2-drie li{display:grid;grid-template-columns:30px 1fr;gap:4px 10px;align-items:start;counter-increment:d}
+.sv .sv2-drie li::before{content:counter(d);grid-row:span 4;width:26px;height:26px;border-radius:50%;background:#37352C;color:#F8F7F4;display:grid;place-items:center;font-weight:800;font-size:13px}
+.sv .sv2-drie b{font-size:15px}.sv .sv2-drie span{color:#5C594F;font-size:13.5px}
+.sv .sv2-drie select{margin-top:6px;width:100%;height:40px;border:1px solid #DDD8CE;border-radius:10px;padding:0 10px;font:inherit;background:#fff;color:#37352C}
+.sv .sv2-drie small{color:#8A6D1F;font-size:12.5px}
+.sv .sv2-start{grid-column:2;display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:6px 0 4px}
+.sv .sv2-start label{display:grid;gap:3px;font-size:12px;font-weight:700;color:#6B665C}
+.sv .sv2-start .sv-invoer{width:100%;height:40px;border:1px solid #DDD8CE;border-radius:10px;padding:0 10px;font:inherit;font-weight:400;background:#fff;color:#37352C;margin:0}
+@media (max-width:560px){.sv .sv2-start{grid-template-columns:1fr}}
+.sv .sv-onb td{vertical-align:middle;padding-top:13px;padding-bottom:13px}
+.sv .sv-onb td b{white-space:nowrap}
+.sv .sv-onder{display:block;color:#8A8478;font-size:12.5px;margin-top:2px}
+.sv .sv-punt{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:8px;vertical-align:1px;background:#C9C4B8}
+.sv .sv-punt.geel{background:#D9A521}.sv .sv-punt.rood{background:#C2412D}
+.sv .sv-vink{color:#3E8E5A;font-weight:800;margin-right:6px}
+.sv .sv2-oud{display:flex;justify-content:space-between;align-items:baseline;gap:12px;border-top:1px solid #F0ECE5;padding:10px 0}
+.sv .sv2-oud:first-of-type{border-top:0}
+.sv .sv2-oud small{display:block;color:#8A8478;font-size:12.5px;font-weight:400}
+.sv .sv2-oud strong{font-size:24px;font-weight:800;letter-spacing:-.03em}
 .sv .sv2-instructie{margin:0 0 14px 18px;padding:0;font-size:13.5px;color:#5C594F;line-height:1.6}
 .sv .sv2-schuif{display:grid;grid-template-columns:190px minmax(160px,1fr) 150px;gap:16px;align-items:start;margin-bottom:18px}
 .sv .sv2-schuif>b{font-size:15.5px;line-height:1.3;padding-top:2px}

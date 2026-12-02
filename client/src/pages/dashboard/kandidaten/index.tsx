@@ -4,9 +4,10 @@
  * Job. Schakelaar KANDIDATEN_V2 (in de testomgeving vanzelf aan).
  * Afwijzen gebruikt de dialoog en de route van Sollicitanten.
  */
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { BRANCHE, BRANCHES, type Branche } from "@shared/sollicitantRegels";
-import { KLEUREN, KLEUR_VOLGORDE, GROEPEN, GROEP_VOLGORDE, PUNT_KLEUR, vergelijkGroep, type Groep, type Kleur, type Punt } from "@shared/kandidaatRegels";
+import { KLEUREN, KLEUR_VOLGORDE, GROEP_VOLGORDE, PUNT_KLEUR, STADIA, AANMELD_KLEUR, AFSPRAAK, AFSPRAAK_VOLGORDE, groepenVoor, vergelijkGroep, type AfspraakKleur, type AfspraakStatus, type Fase, type Groep, type Kleur, type Punt, type Stadium } from "@shared/kandidaatRegels";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { AfwijzenDialoog } from "../sollicitanten/Afwijzen";
 import { CSS, Dialoog, Knop, Leeg, Meldingen, api, kortDatum, melding, tijdstip, useData } from "../sollicitanten/gedeeld";
 import { Dossier3, K3CSS } from "./Kaart3";
@@ -16,15 +17,20 @@ interface Rij {
   id: number; naam: string; functie: string; functieCode: string; branche: Branche; kleur: Kleur; cijfer: string | null;
   status: string; sinds: string; sindsTekst: string; planner: string; plannerId: number | null; mijn: boolean; aangemeld: string;
   match?: { score: number | null; toestand: string; voorlopig: boolean } | null;
+  fase?: Fase; stadium?: Stadium;
+  /** Met schakelaar KANDIDATEN_AFSPRAKEN: wat er met de afspraak is (geel, oranje of rood). */
+  afspraak?: AfspraakStatus;
   groep?: Groep; punt?: Punt; groepTekst?: string; groepSub?: string | null; stap?: string | null; dubbel?: boolean;
 }
 interface Overzicht { rijen: Rij[]; tellers: { perKleur: Record<Kleur, number>; perBranche: Record<string, number>; aandacht: number }; planners: { id: number; naam: string }[] }
-interface Filter { kleuren: Kleur[]; groepen: Groep[]; functie: string; planner: string; datum: string }
-const STANDAARD: Filter = { kleuren: ["geel", "rood"], groepen: [], functie: "", planner: "", datum: "" };
+interface Filter { kleuren: Kleur[]; groepen: Groep[]; stadia: string[]; afspraken: AfspraakKleur[]; functie: string; planner: string; datum: string }
+const STANDAARD: Filter = { kleuren: ["geel", "rood"], groepen: [], stadia: [], afspraken: [], functie: "", planner: "", datum: "" };
 const SLEUTEL = "extra-kandidaten-filter";
+/** Nieuwe aanmeldingen heeft een eigen opgeslagen filter, zodat een filter in de ene bak de andere niet leegmaakt. */
+const sleutelVoor = (fase?: Fase) => (fase === "nieuw" ? `${SLEUTEL}-nieuw` : SLEUTEL);
 
-function leesFilter(): Filter {
-  try { const f = JSON.parse(localStorage.getItem(SLEUTEL) || "null"); if (f && Array.isArray(f.kleuren)) return { ...STANDAARD, ...f }; } catch { /* geen opslag */ }
+function leesFilter(fase?: Fase): Filter {
+  try { const f = JSON.parse(localStorage.getItem(sleutelVoor(fase)) || "null"); if (f && Array.isArray(f.kleuren)) return { ...STANDAARD, ...f }; } catch { /* geen opslag */ }
   return STANDAARD;
 }
 
@@ -36,33 +42,59 @@ export function Stip({ kleur, cijfer, maat = 20 }: { kleur: Kleur; cijfer?: stri
 
 const FUNCTIE_OPTIES = [["horecamedewerker", "Bediening en bar"], ["bediening", "Bediening en bar (nieuw formulier)"], ["chef", "Keuken"], ["keuken", "Keuken (nieuw formulier)"], ["afwas", "Afwas"], ["housekeeping", "Housekeeping"], ["frontoffice", "Front office"], ["logistiek", "Logistiek"]];
 
-export function KandidatenV2({ naarArchief, naarWhatsapp, oudeWeergave }: { naarArchief: () => void; naarWhatsapp: () => void; oudeWeergave: () => void }) {
-  const { data, fout, opnieuw } = useData<Overzicht>("/api/admin/kandidaten/overzicht");
+/** Keuzelijst in de stijl van de rest van het dashboard (dezelfde Select als bij Periode en Functie elders). */
+function Kies({ label, waarde, opties, onChange, boven }: { label: string; waarde: string; opties: [string, string][]; onChange: (w: string) => void; boven?: boolean }) {
+  return (
+    <div className="sv-veld" style={boven ? { marginTop: 10 } : undefined}>
+      <span>{label}</span>
+      <Select value={waarde || "alle"} onValueChange={(v) => onChange(v === "alle" ? "" : v)}>
+        <SelectTrigger className="h-10 w-full bg-white text-sm" aria-label={label}><SelectValue /></SelectTrigger>
+        <SelectContent>{([["alle", "Alle"], ...opties] as [string, string][]).map(([w, l]) => <SelectItem key={w} value={w}>{l}</SelectItem>)}</SelectContent>
+      </Select>
+    </div>
+  );
+}
+
+/**
+ * Het overzicht. Met `fase` (schakelaar NIEUWE_AANMELDINGEN) is dit een van de twee bakken:
+ * "nieuw" = Nieuwe aanmeldingen (gesprek of cv nog niet af), "kandidaat" = Kandidaten (alleen
+ * complete profielen). Zonder `fase` staat iedereen erin, zoals voor de schakelaar.
+ */
+export function KandidatenV2({ naarArchief, naarWhatsapp, oudeWeergave, fase }: { naarArchief: () => void; naarWhatsapp: () => void; oudeWeergave: () => void; fase?: Fase }) {
+  const { data, fout, opnieuw } = useData<Overzicht>(`/api/admin/kandidaten/overzicht${fase ? `?fase=${fase}` : ""}`);
+  const nieuw = fase === "nieuw";
+  const GR = groepenVoor(fase ?? "nieuw");
+  const titel = nieuw ? "Aanmeldingen" : "Kandidaten";
   const { data: status, fout: statusFout } = useData<{ kaart3?: boolean; groepen?: boolean }>("/api/sollicitanten/status");
   const kaart3 = !!status?.kaart3;
   // Groepen (wie is er aan zet): de status gebruikt groepen in plaats van kleuren.
   const groepen = !!status?.groepen && !!data?.rijen.every((r) => !!r.groep);
   const [branche, setBranche] = useState<Branche | "alle">("alle");
   const [zoek, setZoek] = useState("");
-  const [filter, setFilter] = useState<Filter>(leesFilter);
+  const [filter, setFilter] = useState<Filter>(() => leesFilter(fase));
   const [concept, setConcept] = useState<Filter | null>(null);
+  // Kandidaten met schakelaar KANDIDATEN_AFSPRAKEN: de kleur zegt wat er met de afspraak is.
+  const afspraakModus = fase === "kandidaat" && !!data && data.rijen.every((r) => !!r.afspraak);
   const [open, setOpen] = useState<number | null>(() => { try { const id = Number(new URLSearchParams(window.location.search).get("kandidaat")); return id > 0 ? id : null; } catch { return null; } });
 
-  useEffect(() => { try { localStorage.setItem(SLEUTEL, JSON.stringify(filter)); } catch { /* geen opslag */ } }, [filter]);
+  useEffect(() => { try { localStorage.setItem(sleutelVoor(fase), JSON.stringify(filter)); } catch { /* geen opslag */ } }, [filter, fase]);
 
   const pas = (f: Filter, rijen: Rij[]) => {
     const nu = Date.now();
     return rijen.filter((r) => (branche === "alle" || r.branche === branche)
-      && (groepen ? (!f.groepen.length || f.groepen.includes(r.groep!)) : (!f.kleuren.length || f.kleuren.includes(r.kleur)))
+      && (afspraakModus ? (!f.afspraken.length || f.afspraken.includes(r.afspraak!.kleur)) : nieuw ? (!f.stadia.length || f.stadia.includes(r.stadium?.label ?? "")) : groepen ? (!f.groepen.length || f.groepen.includes(r.groep!)) : (!f.kleuren.length || f.kleuren.includes(r.kleur)))
       && (!f.functie || r.functieCode === f.functie)
       && (!f.planner || (f.planner === "geen" ? !r.plannerId : f.planner === "mij" ? r.mijn : String(r.plannerId) === f.planner))
-      && (!f.datum || nu - new Date(r.aangemeld).getTime() <= Number(f.datum) * 86400000)
+      && (nieuw || !f.datum || nu - new Date(r.aangemeld).getTime() <= Number(f.datum) * 86400000)
       && (!zoek.trim() || [r.naam].some((x) => x.toLowerCase().includes(zoek.trim().toLowerCase()))));
   };
   const lijst = useMemo(() => {
     const l = data ? pas(filter, data.rijen) : [];
+    // Aanmeldingen: wie het langst niets deed bovenaan (rood, oranje, geel, groen), daarbinnen de langst wachtende.
+    if (afspraakModus) return [...l].sort((a, b) => (AFSPRAAK_VOLGORDE.indexOf(a.afspraak!.kleur) - AFSPRAAK_VOLGORDE.indexOf(b.afspraak!.kleur)) || new Date(a.sinds).getTime() - new Date(b.sinds).getTime());
+    if (nieuw) { const rang = { rood: 0, oranje: 1, geel: 2, groen: 3 } as const; return [...l].sort((a, b) => (rang[a.stadium?.kleur ?? "groen"] - rang[b.stadium?.kleur ?? "groen"]) || new Date(a.sinds).getTime() - new Date(b.sinds).getTime()); }
     return groepen ? [...l].sort((a, b) => vergelijkGroep({ groep: a.groep!, sinds: new Date(a.sinds) }, { groep: b.groep!, sinds: new Date(b.sinds) })) : l;
-  }, [data, filter, branche, zoek, groepen]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [data, filter, branche, zoek, groepen, nieuw, afspraakModus]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (open) {
     const ids = lijst.map((r) => r.id);
@@ -71,8 +103,8 @@ export function KandidatenV2({ naarArchief, naarWhatsapp, oudeWeergave }: { naar
     return (
       <div className="sv" style={{ borderRadius: 18 }}>
         <style>{CSS}{KCSS}{kaart3 ? K3CSS : ""}</style>
-        <D id={open} ids={ids.includes(open) ? ids : [open, ...ids]} context={`${branche === "alle" ? "Alle" : BRANCHE[branche].label}${groepen ? (filter.groepen.length ? ` · ${filter.groepen.map((g) => GROEPEN[g].titel.toLowerCase()).join(", ")}` : "") : filter.kleuren.length ? ` · ${filter.kleuren.map((k) => KLEUREN[k].label.toLowerCase()).join(", ")}` : ""}`}
-          naar={(id) => setOpen(id)} terug={() => { setOpen(null); opnieuw(); }} naarWhatsapp={naarWhatsapp} />
+        <D id={open} ids={ids.includes(open) ? ids : [open, ...ids]} context={`${branche === "alle" ? "Alle" : BRANCHE[branche].label}${groepen ? (filter.groepen.length ? ` · ${filter.groepen.map((g) => GR[g].titel.toLowerCase()).join(", ")}` : "") : filter.kleuren.length ? ` · ${filter.kleuren.map((k) => KLEUREN[k].label.toLowerCase()).join(", ")}` : ""}`}
+          naar={(id) => setOpen(id)} terug={() => { setOpen(null); opnieuw(); }} naarWhatsapp={naarWhatsapp} {...(nieuw ? { tab: "nieuwe-aanmeldingen", terugLabel: titel } : {})} />
         <Meldingen />
       </div>
     );
@@ -82,15 +114,24 @@ export function KandidatenV2({ naarArchief, naarWhatsapp, oudeWeergave }: { naar
   const conceptN = concept && data ? pas(concept, data.rijen).length : 0;
   const perGroep = (g: Groep) => (data ? data.rijen.filter((r) => r.groep === g).length : 0);
   const nKlaar = perGroep("beoordelen"), nActie = perGroep("actie") + perGroep("geen_reactie");
-  const filterAan = (groepen ? filter.groepen.length : filter.kleuren.length) || filter.functie || filter.planner || filter.datum;
+  // Aanmeldingen staan in één lijst zonder kopjes; Kandidaten blijft in groepen.
+  const blokken: Array<[Groep | null, Rij[]]> = nieuw || afspraakModus ? [[null, lijst]] : GROEP_VOLGORDE.map((g): [Groep | null, Rij[]] => [g, lijst.filter((r) => r.groep === g)]);
+  const perAfspraak = (k: AfspraakKleur) => (data ? data.rijen.filter((r) => r.afspraak?.kleur === k).length : 0);
+  const filterAan = (afspraakModus ? filter.afspraken.length : nieuw ? filter.stadia.length : groepen ? filter.groepen.length : filter.kleuren.length) || filter.functie || filter.planner || (!nieuw && filter.datum);
   return (
     <div className="sv" style={{ borderRadius: 18 }}>
       <style>{CSS}{KCSS}</style>
       <div className="sv-lijst">
         <div className="sv-tussen">
           <div>
-            <h1>Kandidaten</h1>
-            <p className="sv-sub">{!data || (!status && !statusFout) ? "Laden..." : groepen
+            <h1>{titel}</h1>
+            <p className="sv-sub">{!data || (!status && !statusFout) ? "Laden..." : nieuw && groepen
+              ? `${data.rijen.length} ${data.rijen.length === 1 ? "aanmelding" : "aanmeldingen"} onderweg`
+              : afspraakModus
+              ? `${perAfspraak("geel")} te beoordelen, ${perAfspraak("oranje")} wachten op bevestiging, ${perAfspraak("rood")} willen andere tijden`
+              : fase === "kandidaat" && groepen
+              ? `${nKlaar} klaar voor beoordeling, ${perGroep("actie")} eerst nakijken`
+              : groepen
               ? `${nKlaar} klaar voor beoordeling, ${nActie} ${nActie === 1 ? "vraagt" : "vragen"} een actie`
               : `${data.tellers.aandacht} ${data.tellers.aandacht === 1 ? "kandidaat vraagt" : "kandidaten vragen"} je aandacht`}</p>
           </div>
@@ -100,58 +141,87 @@ export function KandidatenV2({ naarArchief, naarWhatsapp, oudeWeergave }: { naar
             <button key={b} className={`tab ${branche === b ? "aan" : ""}`} onClick={() => setBranche(b)}>{b === "alle" ? "Alle" : BRANCHE[b].label} <span className="sv-grijs" style={{ fontSize: 13 }}>{telBranche(b)}</span></button>
           ))}
           <span style={{ flex: 1 }} />
-          <input type="search" placeholder="Zoek kandidaat" value={zoek} onChange={(e) => setZoek(e.target.value)} style={{ width: 240, height: 40 }} aria-label="Zoek kandidaat" />
+          <input type="search" placeholder={nieuw ? "Zoek aanmelding" : "Zoek kandidaat"} value={zoek} onChange={(e) => setZoek(e.target.value)} style={{ width: 240, height: 40 }} aria-label={nieuw ? "Zoek aanmelding" : "Zoek kandidaat"} />
           <div style={{ position: "relative" }}>
             <button className="sv-knop" style={concept ? { borderColor: "#37352C" } : undefined} onClick={() => setConcept(concept ? null : filter)} aria-expanded={!!concept}>Filter{filterAan ? " ●" : ""}</button>
             {concept && data && (
               <div className="k-filter" role="dialog" aria-label="Filter">
-                <p className="sv-lbl">STATUS</p>
-                {groepen && GROEP_VOLGORDE.map((g) => (
-                  <label key={g} className="k-filterrij">
-                    <input type="checkbox" checked={concept.groepen.includes(g)} onChange={(e) => setConcept({ ...concept, groepen: e.target.checked ? [...concept.groepen, g] : concept.groepen.filter((x) => x !== g) })} />
-                    <span className="k-punt" style={{ background: GROEPEN[g].kleur }} /><span style={{ flex: 1 }}>{GROEPEN[g].titel}</span><span className="sv-grijs">{perGroep(g)}</span>
+                <p className="sv-lbl">{afspraakModus ? "AFSPRAAK" : nieuw ? "STADIUM" : "STATUS"}</p>
+                {afspraakModus && AFSPRAAK_VOLGORDE.map((k) => (
+                  <label key={k} className="k-filterrij">
+                    <input type="checkbox" checked={concept.afspraken.includes(k)} onChange={(e) => setConcept({ ...concept, afspraken: e.target.checked ? [...concept.afspraken, k] : concept.afspraken.filter((x) => x !== k) })} />
+                    <span className="k-punt" style={{ background: AFSPRAAK[k].kleur }} /><span style={{ flex: 1 }}>{AFSPRAAK[k].label}</span><span className="sv-grijs">{perAfspraak(k)}</span>
                   </label>
                 ))}
-                {!groepen && KLEUR_VOLGORDE.map((k) => (
+                {nieuw && STADIA.map((st) => (
+                  <label key={st} className="k-filterrij">
+                    <input type="checkbox" checked={concept.stadia.includes(st)} onChange={(e) => setConcept({ ...concept, stadia: e.target.checked ? [...concept.stadia, st] : concept.stadia.filter((x) => x !== st) })} />
+                    <span style={{ flex: 1 }}>{st}</span><span className="sv-grijs">{data.rijen.filter((r) => r.stadium?.label === st).length}</span>
+                  </label>
+                ))}
+                {!nieuw && !afspraakModus && groepen && GROEP_VOLGORDE.map((g) => (
+                  <label key={g} className="k-filterrij">
+                    <input type="checkbox" checked={concept.groepen.includes(g)} onChange={(e) => setConcept({ ...concept, groepen: e.target.checked ? [...concept.groepen, g] : concept.groepen.filter((x) => x !== g) })} />
+                    <span className="k-punt" style={{ background: GR[g].kleur }} /><span style={{ flex: 1 }}>{GR[g].titel}</span><span className="sv-grijs">{perGroep(g)}</span>
+                  </label>
+                ))}
+                {!nieuw && !afspraakModus && !groepen && KLEUR_VOLGORDE.map((k) => (
                   <label key={k} className="k-filterrij">
                     <input type="checkbox" checked={concept.kleuren.includes(k)} onChange={(e) => setConcept({ ...concept, kleuren: e.target.checked ? [...concept.kleuren, k] : concept.kleuren.filter((x) => x !== k) })} />
                     <Stip kleur={k} cijfer={KLEUREN[k].cijfer} maat={14} /><span style={{ flex: 1 }}>{KLEUREN[k].label}</span><span className="sv-grijs">{data.tellers.perKleur[k] || 0}</span>
                   </label>
                 ))}
-                <label className="sv-veld" style={{ marginTop: 10 }}><span>Functie</span>
-                  <select value={concept.functie} onChange={(e) => setConcept({ ...concept, functie: e.target.value })}><option value="">Alle</option>{FUNCTIE_OPTIES.map(([w, l]) => <option key={w} value={w}>{l}</option>)}</select></label>
-                <label className="sv-veld"><span>Planner</span>
-                  <select value={concept.planner} onChange={(e) => setConcept({ ...concept, planner: e.target.value })}><option value="">Alle</option><option value="geen">Niet toegewezen</option><option value="mij">Mij</option>{data.planners.map((p) => <option key={p.id} value={String(p.id)}>{p.naam}</option>)}</select></label>
-                <label className="sv-veld"><span>Aanmelddatum</span>
-                  <select value={concept.datum} onChange={(e) => setConcept({ ...concept, datum: e.target.value })}><option value="">Alle</option><option value="1">Vandaag</option><option value="7">Laatste 7 dagen</option><option value="30">Laatste 30 dagen</option></select></label>
+                <Kies boven label="Functie" waarde={concept.functie} opties={FUNCTIE_OPTIES as unknown as [string, string][]} onChange={(w) => setConcept({ ...concept, functie: w })} />
+                {!nieuw && <Kies label="Planner" waarde={concept.planner} opties={[["geen", "Niet toegewezen"], ["mij", "Mij"], ...data.planners.map((p) => [String(p.id), p.naam] as [string, string])]} onChange={(w) => setConcept({ ...concept, planner: w })} />}
+                {!nieuw && <Kies label="Aanmelddatum" waarde={concept.datum} opties={[["1", "Vandaag"], ["7", "Laatste 7 dagen"], ["30", "Laatste 30 dagen"]]} onChange={(w) => setConcept({ ...concept, datum: w })} />}
                 <div className="sv-tussen" style={{ alignItems: "center", marginTop: 6 }}>
-                  <button className="sv-knop sv-knop-link" onClick={() => setConcept({ kleuren: [], groepen: [], functie: "", planner: "", datum: "" })}>Wis filters</button>
-                  <Knop soort="donker" style={{ height: 36 }} onClick={() => { setFilter(concept); setConcept(null); }}>Toon {conceptN} kandidaten</Knop>
+                  <button className="sv-knop sv-knop-link" onClick={() => setConcept({ kleuren: [], groepen: [], stadia: [], afspraken: [], functie: "", planner: "", datum: "" })}>Wis filters</button>
+                  <Knop soort="donker" style={{ height: 36 }} onClick={() => { setFilter(concept); setConcept(null); }}>Toon {conceptN} {nieuw ? "aanmeldingen" : "kandidaten"}</Knop>
                 </div>
               </div>
             )}
           </div>
           <button className="sv-knop" onClick={naarArchief}>Archief</button>
         </div>
-        {!groepen && status && (<div className="sv-legenda">{KLEUR_VOLGORDE.map((k) => <span key={k}><Stip kleur={k} cijfer={KLEUREN[k].cijfer} maat={14} />{KLEUREN[k].label}</span>)}</div>)}
+        {afspraakModus && (<div className="sv-legenda">{AFSPRAAK_VOLGORDE.map((k) => <span key={k}><i style={{ background: AFSPRAAK[k].kleur }} />{k === "geel" ? "Geel: beoordelen" : k === "oranje" ? "Oranje: afspraak aangeboden, nog niet gekozen" : "Rood: wil andere tijden"}</span>)}</div>)}
+        {!groepen && !afspraakModus && status && (<div className="sv-legenda">{KLEUR_VOLGORDE.map((k) => <span key={k}><Stip kleur={k} cijfer={KLEUREN[k].cijfer} maat={14} />{KLEUREN[k].label}</span>)}</div>)}
         {fout && <div className="sv-fout">Laden mislukt. Probeer het opnieuw. <button className="sv-knop sv-knop-link" onClick={opnieuw}>Opnieuw</button></div>}
-        {groepen ? (
+        {afspraakModus ? (
           <table className="sv-tabel k-groepen">
-            <thead><tr><th style={{ width: "19%" }}>Kandidaat</th><th style={{ width: "21%" }}>Status</th><th className="k-breed" style={{ width: "15%" }}>Volgende stap</th><th className="k-breed" style={{ width: "15%" }}>Match</th><th className="k-breed" style={{ width: "9%" }}>Sinds</th><th className="k-breed" style={{ width: "15%" }}>Planner</th><th aria-label="Openen" style={{ width: 28 }} /></tr></thead>
-            <tbody>{GROEP_VOLGORDE.map((g) => {
-              const rijen = lijst.filter((r) => r.groep === g);
+            <thead><tr><th style={{ width: "21%" }}>Kandidaat</th><th style={{ width: "21%" }}>Afspraak</th><th style={{ width: "24%" }}>Volgende stap</th><th className="k-breed" style={{ width: "12%" }}>Match</th><th className="k-breed" style={{ width: "9%" }}>Sinds</th><th className="k-breed" style={{ width: "13%" }}>Planner</th><th aria-label="Openen" style={{ width: 28 }} /></tr></thead>
+            <tbody>{lijst.map((r) => (
+              <tr key={r.id} className="klik" tabIndex={0} onClick={() => setOpen(r.id)} onKeyDown={(e) => { if (e.key === "Enter") setOpen(r.id); }}>
+                <td><b className="k-naam">{r.naam}</b><div className="sv-klein k-functie">{r.functie}{r.dubbel && <span className="k-label" title="Er is een ander dossier dat op deze persoon lijkt">Mogelijk dubbel</span>}</div></td>
+                <td><span className={`k-pill ${r.afspraak!.kleur}`} style={{ background: AFSPRAAK[r.afspraak!.kleur].kleur }}>{r.afspraak!.label}</span></td>
+                <td style={{ whiteSpace: "normal" }}>{r.afspraak!.stap}{r.afspraak!.sub && <div className="sv-klein">{r.afspraak!.sub}</div>}</td>
+                <td className="k-breed"><MatchKort m={r.match} /></td>
+                <td className="k-breed sv-grijs">{r.sindsTekst}</td>
+                <td className="k-breed" style={{ color: r.plannerId ? undefined : "#8A8478" }}>{r.planner}</td>
+                <td style={{ color: "#B3AEA3" }}>›</td>
+              </tr>
+            ))}</tbody>
+          </table>
+        ) : groepen ? (
+          <table className="sv-tabel k-groepen">
+            {nieuw ? (
+              <thead><tr><th style={{ width: "21%" }}>Kandidaat</th><th style={{ width: "22%" }}>Stadium</th><th style={{ width: "24%" }}>Status</th><th className="k-breed" style={{ width: "20%" }}>Volgende stap</th><th className="k-breed" style={{ width: "10%" }}>Sinds</th><th aria-label="Openen" style={{ width: 28 }} /></tr></thead>
+            ) : (
+              <thead><tr><th style={{ width: "19%" }}>Kandidaat</th><th style={{ width: "21%" }}>Status</th><th className="k-breed" style={{ width: "15%" }}>Volgende stap</th><th className="k-breed" style={{ width: "15%" }}>Match</th><th className="k-breed" style={{ width: "9%" }}>Sinds</th><th className="k-breed" style={{ width: "15%" }}>Planner</th><th aria-label="Openen" style={{ width: 28 }} /></tr></thead>
+            )}
+            <tbody>{blokken.map(([g, rijen]) => {
               if (!rijen.length) return null;
               return (
-                <Fragment key={g}>
-                  <tr className="k-groepkop"><td colSpan={7}><div><span className="k-punt" style={{ background: GROEPEN[g].kleur }} /><b>{GROEPEN[g].titel}</b><span className="sv-grijs">{rijen.length}</span><span className="k-hint">{GROEPEN[g].hint}</span></div></td></tr>
+                <Fragment key={g ?? "alle"}>
+                  {g && <tr className="k-groepkop"><td colSpan={7}><div><span className="k-punt" style={{ background: GR[g].kleur }} /><b>{GR[g].titel}</b><span className="sv-grijs">{rijen.length}</span><span className="k-hint">{GR[g].hint}</span></div></td></tr>}
                   {rijen.map((r) => (
                     <tr key={r.id} className={`klik${g === "lopend" ? " k-stil" : ""}`} tabIndex={0} onClick={() => setOpen(r.id)} onKeyDown={(e) => { if (e.key === "Enter") setOpen(r.id); }}>
                       <td><b className="k-naam">{r.naam}</b><div className="sv-klein k-functie">{r.functie}{r.dubbel && <span className="k-label" title="Er is een ander dossier dat op deze persoon lijkt">Mogelijk dubbel</span>}</div></td>
-                      <td style={{ whiteSpace: "normal" }}><div className="k-status"><span className="k-punt" style={{ background: PUNT_KLEUR[r.punt!] }} aria-hidden="true" /><div>{r.groepTekst}{r.groepSub && <div className="sv-klein">{r.groepSub}</div>}<div className="k-smal sv-klein">{[r.stap, r.sindsTekst].filter(Boolean).join(", ")}</div></div></div></td>
+                      {nieuw && <td><StadiumKort s={r.stadium} /></td>}
+                      <td style={{ whiteSpace: "normal" }}><div className="k-status">{!nieuw && <span className="k-punt" style={{ background: PUNT_KLEUR[r.punt!] }} aria-hidden="true" />}<div>{r.groepTekst}{r.groepSub && <div className="sv-klein">{r.groepSub}</div>}<div className="k-smal sv-klein">{[r.stap, r.sindsTekst].filter(Boolean).join(", ")}</div></div></div></td>
                       <td className="k-breed k-stap">{r.stap || ""}</td>
-                      <td className="k-breed"><MatchKort m={r.match} /></td>
+                      {!nieuw && <td className="k-breed"><MatchKort m={r.match} /></td>}
                       <td className="k-breed sv-grijs">{r.sindsTekst}</td>
-                      <td className="k-breed" style={{ color: r.plannerId ? undefined : "#8A8478" }}>{r.planner}</td>
+                      {!nieuw && <td className="k-breed" style={{ color: r.plannerId ? undefined : "#8A8478" }}>{r.planner}</td>}
                       <td style={{ color: "#B3AEA3" }}>›</td>
                     </tr>
                   ))}
@@ -175,14 +245,26 @@ export function KandidatenV2({ naarArchief, naarWhatsapp, oudeWeergave }: { naar
           </table>
         ) : null}
         {data && !lijst.length && (
-          <Leeg>{zoek ? `Geen kandidaat gevonden voor '${zoek}'.` : !groepen && filter.kleuren.join() === "geel,rood" || filter.kleuren.join() === "rood,geel"
+          <Leeg>{zoek ? `Geen ${nieuw ? "aanmelding" : "kandidaat"} gevonden voor '${zoek}'.` : fase && (groepen || afspraakModus) && !filterAan && branche === "alle" ? (nieuw ? "Er zijn geen nieuwe aanmeldingen." : "Er staan geen complete profielen te wachten.") : !groepen && filter.kleuren.join() === "geel,rood" || filter.kleuren.join() === "rood,geel"
             ? <>Niemand vraagt nu je aandacht. <button className="sv-knop sv-knop-link" onClick={() => setFilter({ ...filter, kleuren: [] })}>Toon alle lopende kandidaten</button></>
             : branche !== "alle" ? `Geen lopende kandidaten in ${BRANCHE[branche].label}.` : "Geen kandidaten met dit filter."}</Leeg>
         )}
-        <p className="sv-klein" style={{ marginTop: 16 }}>Wie een gesprek heeft gepland, staat bij Sollicitanten. Het oude overzicht staat er nog: <button className="sv-knop sv-knop-link" onClick={oudeWeergave}>open de oude weergave</button>.</p>
+        <p className="sv-klein" style={{ marginTop: 16 }}>Wie een gesprek heeft gepland, staat bij Sollicitanten.{!nieuw && <> Het oude overzicht staat er nog: <button className="sv-knop sv-knop-link" onClick={oudeWeergave}>open de oude weergave</button>.</>}</p>
       </div>
       <Meldingen />
     </div>
+  );
+}
+
+/** Hoe ver iemand is in het aanmeldproces: drie stappen (Aangemeld, Gesprek, Cv) en het kanaal. */
+function StadiumKort({ s }: { s?: Stadium }) {
+  if (!s) return null;
+  return (
+    <span className="k-stadium" title={`${s.label}, ${s.kanaal}`}>
+      <span className="k-stappen" role="img" aria-label={`Stap ${s.stap} van 3: ${s.label}. ${AANMELD_KLEUR[s.kleur].label}`} title={AANMELD_KLEUR[s.kleur].label}>{STADIA.map((l, i) => <i key={l} className={i < s.stap ? "aan" : ""} style={i < s.stap ? { background: AANMELD_KLEUR[s.kleur].kleur } : undefined} />)}</span>
+      <b>{s.label}</b>
+      <span className="sv-grijs" style={{ fontSize: 12 }}>{s.kanaal}</span>
+    </span>
   );
 }
 
@@ -203,6 +285,8 @@ export interface DossierData {
   id: number; voornaam: string; naam: string; status: string; functie: string; branche: Branche; leeftijd: number | null; plaats: string | null; aangemeld: string; bron: string | null;
   bolletje: { kleur: Kleur; cijfer: string | null; tekst: string; reden: string; sinds: string; sindsTekst: string; gele: { reden: string; tekst: string; titel: string; actie: string }[] };
   planner: { id: number; label: string } | null;
+  /** Met schakelaar KANDIDATEN_AFSPRAKEN: wat er met de afspraak is. */
+  afspraak?: AfspraakStatus;
   matches: { id: number; soort: string; matchId: number; redenen: string[]; naam: string; wanneer: string | null; stand: string }[];
   profiel: { ervaring: string | null; diensten: string | null; werkgebied: string | null; nationaliteit: string | null; talen: string | null; werkautorisatie: string | null; cv: string | null; uitJob: boolean };
   contact: { telefoon: string | null; whatsapp: string | null; email: string | null; postcode: string | null; woonland: string | null; whatsappStatus: string; toestemmingOp: string | null; gesprekstaal: string | null };
@@ -221,7 +305,7 @@ export function wanneer(x: string): string {
   return `${dag} ${tijdstip(x)}`;
 }
 
-function Dossier({ id, ids, context, naar, terug, naarWhatsapp }: { id: number; ids: number[]; context: string; naar: (id: number) => void; terug: () => void; naarWhatsapp: () => void }) {
+function Dossier({ id, ids, context, naar, terug, naarWhatsapp, tab = "kandidaten", terugLabel = "Kandidaten" }: { id: number; ids: number[]; context: string; naar: (id: number) => void; terug: () => void; naarWhatsapp: () => void; tab?: string; terugLabel?: string }) {
   const { data: d, fout, opnieuw } = useData<DossierData>(`/api/admin/kandidaten/dossier/${id}`);
   const [afwijzen, setAfwijzen] = useState(false);
   const [geenCv, setGeenCv] = useState(false);
@@ -233,11 +317,11 @@ function Dossier({ id, ids, context, naar, terug, naarWhatsapp }: { id: number; 
   const volgende = () => { const n = ids.filter((x) => x !== id); if (n.length) naar(n[Math.min(i, n.length - 1)]); else terug(); };
 
   useEffect(() => {
-    try { const u = new URL(window.location.href); u.searchParams.set("tab", "kandidaten"); u.searchParams.set("kandidaat", String(id)); window.history.replaceState(null, "", u.toString()); } catch { /* geen URL */ }
+    try { const u = new URL(window.location.href); u.searchParams.set("tab", tab); u.searchParams.set("kandidaat", String(id)); window.history.replaceState(null, "", u.toString()); } catch { /* geen URL */ }
     return () => { try { const u = new URL(window.location.href); u.searchParams.delete("kandidaat"); window.history.replaceState(null, "", u.toString()); } catch { /* geen URL */ } };
-  }, [id]);
+  }, [id, tab]);
 
-  if (fout) return <div className="sv-dossier"><button className="sv-terug" onClick={terug}>← Kandidaten</button><div className="sv-fout">{fout}</div></div>;
+  if (fout) return <div className="sv-dossier"><button className="sv-terug" onClick={terug}>← {terugLabel}</button><div className="sv-fout">{fout}</div></div>;
   if (!d) return <div className="sv-dossier"><p className="sv-grijs">Laden...</p></div>;
 
   async function post(pad: string, body: unknown = {}) {
@@ -248,7 +332,7 @@ function Dossier({ id, ids, context, naar, terug, naarWhatsapp }: { id: number; 
   async function accepteer(zonderCv = false) {
     try {
       const r = await post(`${id}/accepteren`, { zonderCv });
-      melding(`Uitgenodigd: ${d!.voornaam} krijgt ${r.mail ? "een mail met een afspraakknop" : "geen mail (geen e-mailadres)"}.`);
+      melding(`Uitgenodigd: ${d!.voornaam} krijgt ${r.mail ? "een mail met een afspraakknop" : "geen mail (geen e-mailadres)"}.${r.whatsapp === "mislukt" ? " Let op: het WhatsApp-bericht is niet verstuurd. Bel of mail de kandidaat." : ""}`);
       volgende();
     } catch (e: any) {
       if (/geen cv/i.test(e.message)) setGeenCv(true); else melding(e.message);
@@ -267,7 +351,7 @@ function Dossier({ id, ids, context, naar, terug, naarWhatsapp }: { id: number; 
   return (
     <div className="sv-dossier" style={{ background: "#F8F7F4" }}>
       <div className="sv-tussen" style={{ alignItems: "center", marginBottom: 14 }}>
-        <button className="sv-terug" style={{ margin: 0 }} onClick={terug}>← Kandidaten <span className="sv-grijs">· {context}</span></button>
+        <button className="sv-terug" style={{ margin: 0 }} onClick={terug}>← {terugLabel} <span className="sv-grijs">· {context}</span></button>
         {ids.length > 1 && <div className="sv-rij">
           <button className="sv-knop" disabled={i <= 0} onClick={() => naar(ids[i - 1])}>‹ Vorige</button>
           <span className="sv-grijs">{i + 1} van {ids.length}</span>
@@ -282,9 +366,8 @@ function Dossier({ id, ids, context, naar, terug, naarWhatsapp }: { id: number; 
           {!geel && <p style={{ marginTop: 6 }}>{d.bolletje.tekst} <span className="sv-grijs">· {d.bolletje.sindsTekst}</span></p>}
         </div>
         <div style={{ textAlign: "right", fontSize: 13 }}>
-          <div>Planner: {d.planner ? d.planner.label : "niet toegewezen"}</div>
-          <button className="sv-knop sv-knop-link" onClick={() => post(`${id}/planner`, {}).then(opnieuw).catch((e) => melding(e.message))}>aan mij toewijzen</button>
-          {d.planner && <> · <button className="sv-knop sv-knop-link" onClick={() => post(`${id}/planner`, { loslaten: true }).then(opnieuw).catch((e) => melding(e.message))}>loslaten</button></>}
+          <div>Verantwoordelijk:</div>
+          <Toewijzen id={id} planner={d.planner} bezig={bezig} klaar={opnieuw} />
           {!geel && <div style={{ marginTop: 10 }}>{besluit}</div>}
         </div>
       </div>
@@ -390,7 +473,7 @@ function Dossier({ id, ids, context, naar, terug, naarWhatsapp }: { id: number; 
           <div className="sv-rij" style={{ justifyContent: "flex-end" }}><Knop onClick={() => setGeenCv(false)}>Annuleren</Knop><Knop soort="groen" onClick={() => { setGeenCv(false); accepteer(true); }}>Toch uitnodigen</Knop></div>
         </Dialoog>
       )}
-      {inplannen && <Inplannen id={id} voornaam={d.voornaam} sluit={() => setInplannen(false)} klaar={() => { setInplannen(false); melding(`Ingepland: ${d.voornaam} staat nu bij Sollicitanten · Gesprekken.`); volgende(); }} />}
+      {inplannen && <Inplannen id={id} voornaam={d.voornaam} agenda={!!d.afspraak} vernieuw={opnieuw} sluit={() => setInplannen(false)} klaar={() => { setInplannen(false); melding(`Ingepland: ${d.voornaam} staat nu bij Sollicitanten · Gesprekken.`); volgende(); }} />}
     </div>
   );
 }
@@ -407,7 +490,7 @@ export function uitleg(d: DossierData, reden: string): string {
     case "gestopt": return `${v} heeft STOP gestuurd of zich afgemeld. Er gaan geen berichten meer uit.`;
     case "geen_job": return `${v} heeft nog niet met Job gepraat.`;
     case "uitgenodigd_lang": return `${v} is uitgenodigd, maar heeft nog geen moment gekozen.`;
-    case "geen_reactie": return `${v} reageerde niet op twee herinneringen van Job. ${d.bolletje.tekst.replace(/, geen reactie op 2 herinneringen$/, "")}.`;
+    case "geen_reactie": return `${v} reageerde niet op de herinneringen van Job. ${d.bolletje.tekst.replace(/, geen reactie op de herinneringen$/, "")}.`;
     case "match": return `Deze aanmelding lijkt op een eerder dossier. Bekijk of het dezelfde persoon is.`;
     default: return d.bolletje.tekst;
   }
@@ -426,40 +509,144 @@ function Uitklap({ titel, samenvatting, open, wissel, children }: { titel: strin
   );
 }
 
-export function Inplannen({ id, voornaam, sluit, klaar }: { id: number; voornaam: string; sluit: () => void; klaar: () => void }) {
-  const { data, fout } = useData<{ datum: string; tijd: string }[]>("/api/admin/kandidaten/momenten");
+/** Verantwoordelijk: kies wie van EXTRA de kandidaat onder zich heeft (of niemand). */
+export function Toewijzen({ id, planner, bezig, klaar }: { id: number; planner: { id: number; label: string } | null; bezig: boolean; klaar: () => void }) {
+  const { data } = useData<{ id: number; naam: string }[]>("/api/admin/kandidaten/toewijsbaar");
+  const [wacht, setWacht] = useState(false);
+  const opties = [...(data || [])];
+  if (planner && !opties.some((o) => o.id === planner.id)) opties.unshift({ id: planner.id, naam: planner.label });
+  const kies = (v: string) => {
+    setWacht(true);
+    api(`/api/admin/kandidaten/${id}/planner`, { method: "POST", body: v === "geen" ? { loslaten: true } : { userId: Number(v) } })
+      .then(klaar).catch((e) => melding(e.message)).finally(() => setWacht(false));
+  };
+  return (
+    <Select value={planner ? String(planner.id) : "geen"} onValueChange={kies} disabled={bezig || wacht}>
+      <SelectTrigger className="h-8 w-auto min-w-[150px] gap-2 bg-white text-[13px]" aria-label="Verantwoordelijk"><SelectValue /></SelectTrigger>
+      <SelectContent>
+        <SelectItem value="geen">Niet toegewezen</SelectItem>
+        {opties.map((o) => <SelectItem key={o.id} value={String(o.id)}>{o.naam}</SelectItem>)}
+      </SelectContent>
+    </Select>
+  );
+}
+
+interface AgendaData {
+  dagen: { datum: string; interviewers: string[]; rijen: { tijd: string; cellen: { interviewer: string; status: "vrij" | "bezet" | "pauze" | "niet" | "te_vroeg"; wie?: string }[] }[] }[];
+  aangeboden: string[]; voorloopUur: number; bijgewerktAt: string;
+}
+interface Keuze { datum: string; tijd: string; interviewer: string }
+const zelfde = (a: Keuze, b: Keuze) => a.datum === b.datum && a.tijd === b.tijd && a.interviewer === b.interviewer;
+
+/**
+ * Een gesprek inplannen. Met `agenda` (schakelaar KANDIDATEN_AFSPRAKEN) is dit de agenda van de
+ * interviewers, ververst elke 30 seconden: kies een moment en plan in, of vink er meerdere aan en
+ * bied ze de kandidaat aan. Zonder `agenda` de lijst met vrije momenten, zoals altijd.
+ */
+export function Inplannen({ id, voornaam, sluit, klaar, agenda = false, vernieuw }: { id: number; voornaam: string; sluit: () => void; klaar: () => void; agenda?: boolean; vernieuw?: () => void }) {
+  const { data, fout } = useData<{ datum: string; tijd: string }[]>(agenda ? null : "/api/admin/kandidaten/momenten");
+  const ag = useData<AgendaData>(agenda ? `/api/admin/kandidaten/agenda?kandidaat=${id}` : null);
   const [keuze, setKeuze] = useState<{ datum: string; tijd: string } | null>(null);
+  const [gekozen, setGekozen] = useState<Keuze[]>([]);
   const [bezig, setBezig] = useState(false);
   const [melding2, setMelding2] = useState("");
+  const ververs = useRef(ag.opnieuw);
+  ververs.current = ag.opnieuw;
+  useEffect(() => {
+    if (!agenda) return;
+    const t = setInterval(() => ververs.current(), 30000);
+    return () => clearInterval(t);
+  }, [agenda]);
+  // Een moment dat na het verversen niet meer vrij is, valt uit de keuze.
+  const vrij = useMemo(() => {
+    const s = new Set<string>();
+    for (const d of ag.data?.dagen || []) for (const r of d.rijen) for (const c of r.cellen) if (c.status === "vrij") s.add(`${d.datum}|${r.tijd}|${c.interviewer}`);
+    return s;
+  }, [ag.data]);
+  useEffect(() => { setGekozen((g) => { const rest = g.filter((k) => vrij.has(`${k.datum}|${k.tijd}|${k.interviewer}`)); return rest.length === g.length ? g : rest; }); }, [vrij]);
   const perDag = useMemo(() => {
     const m = new Map<string, string[]>();
     for (const x of data || []) { const l = m.get(x.datum) || []; if (!l.includes(x.tijd)) l.push(x.tijd); m.set(x.datum, l); }
     return Array.from(m.entries());
   }, [data]);
+  const dagNaam = (datum: string) => new Date(`${datum}T12:00:00Z`).toLocaleDateString("nl-NL", { weekday: "long", day: "numeric", month: "long", timeZone: "Europe/Amsterdam" }).toUpperCase();
+  const fouten = fout || ag.fout;
+  const geladen = agenda ? !!ag.data : !!data;
+  const wissel = (k: Keuze) => setGekozen((g) => (g.some((x) => zelfde(x, k)) ? g.filter((x) => !zelfde(x, k)) : [...g, k]));
+  const post = (pad: string, body: unknown, na: () => void) => {
+    setBezig(true); setMelding2("");
+    api(`/api/admin/kandidaten/${id}/${pad}`, { method: "POST", body }).then(na).catch((e) => { setMelding2(e.message); setBezig(false); if (agenda) ag.opnieuw(); });
+  };
   return (
-    <Dialoog titel={`Gesprek met ${voornaam} inplannen`} sluit={sluit} breed={620}>
-      <p className="sv-sub" style={{ marginBottom: 12 }}>Vrije momenten van de interviewers. {voornaam} krijgt de bevestigingsmail met het agenda-bestand.</p>
-      {fout && <div className="sv-fout">{fout}</div>}
-      {!data && !fout && <p className="sv-grijs">Laden...</p>}
-      {data && !perDag.length && <p className="sv-grijs">Geen vrije momenten in de komende twee weken. Pas de werktijden aan bij Job.</p>}
-      <div style={{ maxHeight: 360, overflow: "auto" }}>
-        {perDag.map(([datum, tijden]) => (
+    <Dialoog titel={`Gesprek met ${voornaam} inplannen`} sluit={sluit} breed={agenda ? 760 : 620}>
+      {!agenda && <p className="sv-sub" style={{ marginBottom: 12 }}>Vrije momenten van de interviewers. {voornaam} krijgt de bevestigingsmail met het agenda-bestand.</p>}
+      {agenda && <p className="sv-sub" style={{ marginBottom: 12 }}>Agenda van de interviewers, minimaal {ag.data?.voorloopUur ?? 48} uur vanaf nu. Kies één moment om zelf in te plannen, of vink er meerdere aan en bied ze {voornaam} aan. Aangeboden momenten zijn niet gereserveerd: wie het eerst kiest, krijgt het. De agenda ververst elke 30 seconden{ag.data ? ` (bijgewerkt ${tijdstip(ag.data.bijgewerktAt)})` : ""}.</p>}
+      {fouten && <div className="sv-fout">{fouten}</div>}
+      {!geladen && !fouten && <p className="sv-grijs">Laden...</p>}
+      {!agenda && data && !perDag.length && <p className="sv-grijs">Geen vrije momenten in de komende twee weken. Pas de werktijden aan bij Job.</p>}
+      {agenda && ag.data && !ag.data.dagen.length && <p className="sv-grijs">Geen werkdagen in de komende twee weken. Pas de werktijden aan bij Job.</p>}
+      <div style={{ maxHeight: 400, overflow: "auto" }}>
+        {!agenda && perDag.map(([datum, tijden]) => (
           <div key={datum} style={{ marginBottom: 12 }}>
-            <p className="sv-lbl">{new Date(`${datum}T12:00:00Z`).toLocaleDateString("nl-NL", { weekday: "long", day: "numeric", month: "long", timeZone: "Europe/Amsterdam" }).toUpperCase()}</p>
+            <p className="sv-lbl">{dagNaam(datum)}</p>
             <div className="sv-wissel">{tijden.map((t) => <button key={t} className={keuze?.datum === datum && keuze.tijd === t ? "aan" : ""} onClick={() => setKeuze({ datum, tijd: t })}>{t}</button>)}</div>
+          </div>
+        ))}
+        {agenda && ag.data?.dagen.map((d) => (
+          <div key={d.datum} style={{ marginBottom: 14 }}>
+            <p className="sv-lbl">{dagNaam(d.datum)}</p>
+            <table className="k-agenda">
+              <thead><tr><th />{d.interviewers.map((n) => <th key={n}>{n}</th>)}</tr></thead>
+              <tbody>{d.rijen.map((r) => (
+                <tr key={r.tijd}>
+                  <th>{r.tijd}</th>
+                  {r.cellen.map((c) => {
+                    const k = { datum: d.datum, tijd: r.tijd, interviewer: c.interviewer };
+                    const aan = gekozen.some((x) => zelfde(x, k));
+                    const eerder = c.status === "vrij" && !!ag.data?.aangeboden.includes(`${d.datum}T${r.tijd}`);
+                    return (
+                      <td key={c.interviewer}>
+                        {c.status === "vrij"
+                          ? <button className={`k-cel vrij${aan ? " aan" : ""}${eerder ? " eerder" : ""}`} onClick={() => wissel(k)} title={eerder ? `Eerder aangeboden aan ${voornaam}` : "Vrij"}>{aan ? "gekozen" : eerder ? "eerder aangeboden" : "vrij"}</button>
+                          : <span className={`k-cel ${c.status}`} title={c.status === "bezet" ? `Bezet${c.wie ? `: ${c.wie}` : ""}` : c.status === "te_vroeg" ? "Binnen 48 uur, niet aan te bieden" : undefined}>{c.status === "bezet" ? (c.wie || "bezet") : c.status === "pauze" ? "pauze" : c.status === "te_vroeg" ? "te vroeg" : ""}</span>}
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}</tbody>
+            </table>
           </div>
         ))}
       </div>
       {melding2 && <div className="sv-fout">{melding2}</div>}
       <div className="sv-rij" style={{ justifyContent: "flex-end", marginTop: 12 }}>
         <Knop onClick={sluit}>Annuleren</Knop>
-        <Knop soort="donker" disabled={!keuze || bezig} onClick={() => { setBezig(true); api(`/api/admin/kandidaten/${id}/inplannen`, { method: "POST", body: keuze }).then(klaar).catch((e) => { setMelding2(e.message); setBezig(false); }); }}>Inplannen</Knop>
+        {agenda ? (<>
+          <Knop disabled={!gekozen.length || bezig} onClick={() => post("aanbieden", { momenten: gekozen.map((k) => ({ datum: k.datum, tijd: k.tijd })) }, () => { melding(`${gekozen.length === 1 ? "Moment" : "Momenten"} aangeboden aan ${voornaam}.`); sluit(); vernieuw?.(); })}>Aanbieden{gekozen.length > 1 ? ` (${gekozen.length})` : ""}</Knop>
+          <Knop soort="donker" disabled={gekozen.length !== 1 || bezig} onClick={() => post("inplannen", gekozen[0], klaar)}>Inplannen</Knop>
+        </>) : (
+          <Knop soort="donker" disabled={!keuze || bezig} onClick={() => post("inplannen", keuze, klaar)}>Inplannen</Knop>
+        )}
       </div>
     </Dialoog>
   );
 }
 
 const KCSS = `
+.sv .k-pill{display:inline-block;padding:2px 10px;border-radius:999px;font-size:12.5px;font-weight:700;color:#fff;white-space:nowrap}
+.sv .k-pill.geel{color:#3B3000}
+.sv .k-agenda{width:100%;border-collapse:separate;border-spacing:3px;table-layout:fixed}
+.sv .k-agenda th{font-size:12px;font-weight:600;color:#8A8478;text-align:center;padding:2px}
+.sv .k-agenda tbody th{width:56px;text-align:right;padding-right:6px}
+.sv .k-agenda td{padding:0}
+.sv .k-cel{display:block;width:100%;height:26px;line-height:26px;border-radius:6px;text-align:center;font-size:11.5px;border:0;padding:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.sv .k-cel.vrij{background:#EEF5E8;color:#3D5E25;cursor:pointer}
+.sv .k-cel.vrij:hover{background:#DDEBCF}
+.sv .k-cel.vrij.eerder{background:#FBE6D0;color:#8A4A10}
+.sv .k-cel.vrij.aan{background:#37352C;color:#fff;font-weight:700}
+.sv .k-cel.bezet{background:#ECEEF1;color:#8A919B}
+.sv .k-cel.te_vroeg{background:#F4F2EC;color:#B3AEA3}
+.sv .k-cel.pauze{background:repeating-linear-gradient(45deg,#FAFAF7,#FAFAF7 4px,#F0EEE8 4px,#F0EEE8 8px);color:#B3AEA3}
 .sv .k-filter{position:absolute;right:0;top:46px;width:300px;background:#fff;border:1px solid #E4E0D8;border-radius:14px;padding:16px;z-index:20;box-shadow:0 12px 30px -12px rgba(55,53,44,.35)}
 .sv .k-filterrij{display:flex;align-items:center;gap:8px;padding:5px 0;font-size:13.5px;cursor:pointer}
 .sv .k-aandacht{background:#FFFBEA;border:1px solid #EFDC8C;border-radius:16px;padding:18px 20px}
@@ -500,6 +687,11 @@ const KCSS = `
 .sv .k-stap{color:#55524A;white-space:normal!important;line-height:1.35}
 .sv .k-stil td{color:#55524A}
 .sv .k-match-kort{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
+.sv .k-uitleg{margin:14px 0 0;padding:10px 14px;border-radius:12px;background:#F2EEE7;color:#45403A;font-size:13.5px}
+.sv .k-stadium{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}
+.sv .k-stappen{display:inline-flex;gap:3px}
+.sv .k-stappen i{display:block;width:16px;height:6px;border-radius:3px;background:#EDEAE4}
+.sv .k-stappen i.aan{background:#37352C}
 .sv .k-meter{width:40px;height:6px;border-radius:6px;background:#EDEAE4;overflow:hidden;display:inline-block}
 .sv .k-meter i{display:block;height:100%;background:#37352C;border-radius:6px}
 @media (max-width:1023px){.sv .k-twee{grid-template-columns:1fr}}
@@ -516,4 +708,28 @@ export function useKandidatenV2(ingelogdAlsAdmin: boolean): boolean {
     return () => { weg = true; };
   }, [ingelogdAlsAdmin]);
   return aan;
+}
+
+/**
+ * Nieuwe aanmeldingen (schakelaar NIEUWE_AANMELDINGEN, in de testomgeving vanzelf aan): staat het tabblad aan,
+ * en hoeveel aanmeldingen zijn er nog onderweg? Het getal ververst bij elke tabwissel en elke minuut.
+ */
+export function useNieuweAanmeldingen(ingelogdAlsAdmin: boolean, ververs: unknown): { geladen: boolean; aan: boolean; aantal: number } {
+  const [aan, setAan] = useState<boolean | null>(null);
+  const [aantal, setAantal] = useState(0);
+  useEffect(() => {
+    if (!ingelogdAlsAdmin) { setAan(null); return; }
+    let weg = false;
+    api<{ nieuweAanmeldingen?: boolean }>("/api/sollicitanten/status").then((s) => { if (!weg) setAan(!!s.nieuweAanmeldingen); }).catch(() => { if (!weg) setAan(false); });
+    return () => { weg = true; };
+  }, [ingelogdAlsAdmin]);
+  useEffect(() => {
+    if (!aan) { setAantal(0); return; }
+    let weg = false;
+    const haal = () => api<{ nieuw: number }>("/api/admin/kandidaten/aanmeldingen/teller").then((t) => { if (!weg) setAantal(t.nieuw || 0); }).catch(() => { /* getal blijft staan */ });
+    haal();
+    const timer = setInterval(haal, 60000);
+    return () => { weg = true; clearInterval(timer); };
+  }, [aan, ververs]);
+  return { geladen: aan !== null, aan: !!aan, aantal };
 }

@@ -15,6 +15,9 @@
 // top-level `payloadVersion` en een additief `data.intake`-blok. Bestaande
 // v1-velden zijn NOOIT gewijzigd of verwijderd.
 export const PLANBORD_PAYLOAD_VERSION = 2 as const;
+// v3 = v2 + een additief `data.profiel`-blok (shared/onboardingDoorzetten.ts). Alleen een
+// zending die dat blok heeft, krijgt versie 3; alle andere blijven versie 2.
+export const PLANBORD_PAYLOAD_VERSION_PROFIEL = 3 as const;
 
 /**
  * Genormaliseerde ervaringsduur. `raw` is de letterlijke opgeslagen waarde uit
@@ -125,6 +128,8 @@ export interface PlanbordPayloadData {
   referralCode?: string | null; // Aanbreng-code van de kandidaat — optioneel & additief
   // Contract v2: additief intake-blok. Optioneel zodat v1-aanroepen blijven werken.
   intake?: IntakeBlock;
+  // Contract v3: additief profiel uit formulier versie 2. Optioneel; zonder dit blok blijft de zending v2.
+  profiel?: import("@shared/onboardingDoorzetten").PlanbordProfiel;
 }
 
 // ─── Normalisatie ervaringsduur ────────────────────────────────────────────
@@ -249,27 +254,38 @@ export function buildIntakePayloadBlock(fd: any, functionType?: string | null): 
   return block;
 }
 
-export async function sendPlanbordWebhook(data: PlanbordPayloadData): Promise<void> {
+export type PlanbordUitkomst = { result: 'verzonden' | 'overgeslagen' | 'mislukt'; reason?: string };
+
+/**
+ * Geeft de uitkomst terug (bestaande aanroepers negeren die). In de testomgeving
+ * (TESTOMGEVING=1) gaat er nooit iets naar Planboard: geen externe testberichten.
+ */
+export async function sendPlanbordWebhook(data: PlanbordPayloadData): Promise<PlanbordUitkomst> {
   const url = process.env.PLANBORD_WEBHOOK_URL;
   const secret = process.env.WEBHOOK_SECRET;
 
   // Eén duidelijke, altijd-aanwezige resultaatregel per aanroep, zodat levering
   // aantoonbaar is. Bevat applicationId, payloadVersion en het eindresultaat.
-  const logResult = (result: 'verzonden' | 'overgeslagen' | 'mislukt', reason?: string) => {
+  const payloadVersion = data.profiel ? PLANBORD_PAYLOAD_VERSION_PROFIEL : PLANBORD_PAYLOAD_VERSION;
+  const logResult = (result: 'verzonden' | 'overgeslagen' | 'mislukt', reason?: string): PlanbordUitkomst => {
     console.log(
       `[planbord-webhook] applicationId=${data.applicationId ?? 'n/a'} ` +
-      `payloadVersion=${PLANBORD_PAYLOAD_VERSION} result=${result}` +
+      `payloadVersion=${payloadVersion} result=${result}` +
       (reason ? ` reason=${reason}` : ''),
     );
+    return { result, reason };
   };
 
   console.error(
     '[planbord-webhook] called, url=', !!url, 'secret=', !!secret, 'employeeId=', data.id
   );
 
+  if (process.env.TESTOMGEVING === '1') {
+    return logResult('overgeslagen', 'testomgeving');
+  }
+
   if (!url || !secret) {
-    logResult('overgeslagen', 'PLANBORD_WEBHOOK_URL of WEBHOOK_SECRET ontbreekt');
-    return;
+    return logResult('overgeslagen', 'PLANBORD_WEBHOOK_URL of WEBHOOK_SECRET ontbreekt');
   }
 
   try {
@@ -281,7 +297,7 @@ export async function sendPlanbordWebhook(data: PlanbordPayloadData): Promise<vo
       },
       body: JSON.stringify({
         event: 'applicant.ready',
-        payloadVersion: PLANBORD_PAYLOAD_VERSION,
+        payloadVersion,
         timestamp: new Date().toISOString(),
         source: 'EXTRA Horecapersoneel',
         data,
@@ -295,13 +311,12 @@ export async function sendPlanbordWebhook(data: PlanbordPayloadData): Promise<vo
     );
 
     if (!res.ok) {
-      logResult('mislukt', `http_${res.status}`);
-      return;
+      return logResult('mislukt', `http_${res.status}`);
     }
 
-    logResult('verzonden', `http_${res.status}`);
+    return logResult('verzonden', `http_${res.status}`);
   } catch (err: any) {
     console.error('[planbord-webhook] result status= NONE err=', err?.message ?? err);
-    logResult('mislukt', `exception:${err?.message ?? 'onbekend'}`);
+    return logResult('mislukt', `exception:${err?.message ?? 'onbekend'}`);
   }
 }

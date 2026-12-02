@@ -32,7 +32,7 @@ testomgeving" (6 november 2026).
 | `JOB_ENABLED=1` | Job start na elke voltooide aanmelding en de herinneringen lopen elk uur. Zonder deze schakelaar doet Job niets uit zichzelf. |
 | `TESTOMGEVING=1` | Alleen in de testomgeving: Job mag met de hand gestart worden (simulator) en de klok mag vooruit. |
 | `JOB_WA_NUMMER` | Optioneel. Het nummer voor de wa.me-links in de mails. Zonder deze Secret haalt Job het nummer zelf op bij Meta. |
-| `JOB_WA_SJABLOON_START`, `_HERINNERING`, `_AFSPRAAK` | Optioneel. Alleen nodig als een sjabloon een andere naam heeft dan `job_start_v3`, `job_herinnering` of `job_afspraak`. Zonder deze Secrets gebruikt Job vanzelf het sjabloon zodra Meta het heeft goedgekeurd. |
+| `JOB_WA_SJABLOON_START`, `_HERINNERING`, `_AFSPRAAK` | Optioneel. Alleen nodig als een sjabloon een andere naam heeft dan `job_start_v3`, `job_herinnering_v2` of `job_afspraak`. Zonder deze Secrets gebruikt Job vanzelf het sjabloon zodra Meta het heeft goedgekeurd. |
 
 ### Job 3.0, fase 1 (staan standaard aan)
 
@@ -49,6 +49,7 @@ Elke stap kan los uit door het Secret op `0` te zetten; dan geldt weer het oude 
 | `JOB_WA_BUNDELEN` | WhatsApp: berichten kort na elkaar krijgen samen één antwoord. Na een getypt bericht wacht Job 6 seconden op een volgend bericht; een aangetikte knop of lijstregel gaat meteen door, samen met wat er nog wacht. Wat binnenkomt terwijl Job nadenkt, gaat mee in het volgende antwoord. Elk bericht blijft los zichtbaar. Alleen in het geheugen van de server (`shared/jobBundel.ts`). In de testomgeving vanzelf aan, uit met `0`; elders alleen met `1`. |
 | `JOB_V4` | Job 4: één AI-beurt per bericht (`server/job/jobBeurt.ts`). De AI bepaalt wat het bericht is (antwoord, eigen vraag, correctie, verwarring, frustratie, bedankje, mens, grensoverschrijdend), welke velden het met citaat draagt en welke vraag logisch volgt; de controle in `shared/jobBeurt.ts` slaat alleen gedragen velden op, haalt feiten alleen uit `shared/jobKennis.ts`, laat de vraag alleen door als hij over het veld gaat dat de regels aanwijzen (hooguit twee zinnen, één vraag). Geen of onbruikbare AI: gecontroleerde terugval, na drie onduidelijke antwoorden staat een vraag als onbekend. Vervangt in deze stand het oude lezen plus herformuleren. In de testomgeving vanzelf aan, uit met `0`; elders alleen met `1`. |
 | `JOB_V3_MATCH` | Fase 4, kandidaatmatch: een binnengekomen cv (pdf of docx) wordt uitgelezen, afgeschermd en door de AI tot werkperiodes gemaakt; de score rekent `shared/kandidaatMatch.ts` uit met vaste regels. In de testomgeving vanzelf aan, uit met `0`; elders alleen met `1`. Foto's, oude .doc-bestanden en scans worden niet uitgelezen. Na het cv stuurt Job eerst "Ik kijk er even naar"; zodra het cv gelezen is volgen hoogstens twee cv-vragen (`shared/cvVragen.ts`), daarna het slotbericht. Een antwoord laat het cv opnieuw lezen met die aanvulling. Tabellen `cv_analyses` en `kandidaat_matches` (migratie 0033, alleen nieuw). |
+| `JOB_FUNCTIEVRAGEN` | Vraagversie 2 (afspraken Max 25 nov 2026): de functievragen per functie uit `shared/jobProfielen.ts`. Na de openingsvraag hoogstens drie functievragen, alleen wat nog iets oplevert; elk punt wordt hooguit één keer gevraagd en blijft anders een open punt. Dinerloper: drie borden aan tafel en de serveeretiquette, ervaring vereist (een collega kijkt). Front office en host: Engels en Nederlands voor gastcontact apart, alleen uit wat de kandidaat zegt. Front office (besluit Max 25 nov): goed Engels is de basis en zonder Nederlands voldoende; geen Engels voor gastcontact, dan kijkt eerst een collega; Engels onbekend, dan één gerichte doorvraag. Event supervisor: nog geen team aangestuurd, dan "Wat regelde jij zelf tijdens een druk evenement?"; geen ondergrens in jaren. Heftruck: per truck zelf gereden en het opgegeven certificaat; zelf gereden is genoeg voor een uitnodiging, het certificaat controleert de planner per opdracht (ook in de match geen certificaatseis meer). Bij meer gekozen functies eerst de voorkeur. Alleen nieuwe gesprekken krijgen `vraagversie: 2`; lopende gesprekken houden hun vragen. Alles wat met vraagversie 2 verandert, hangt aan `vraagversie: 2` van het gesprek: de instructie en schrijfregels van Job, de functievragen, de kandidaatmatch (eigen model dinerloper, heftruck zonder certificaatseis, de vastgestelde functie, Engels en Nederlands op de kaart). Gesprekken en kaarten zonder vraagversie 2 rekenen en praten precies zoals vóór 25 november. Niet aan de schakelaar gebonden (correcties die voor iedereen gelden): de cv-berichten en de herinnering beloven niet meer dat iemand meteen kan plannen, en Job zegt alleen dat hij een cv-mail stuurde als die echt verstuurd is. In de testomgeving vanzelf aan, uit met `0`; elders alleen met `1`. |
 
 Zonder goedgekeurd startsjabloon praat Job via het webgesprek en krijgt de
 kandidaat de link per mail. Zonder herinneringssjabloon gaat de herinnering
@@ -92,17 +93,19 @@ omdat Meta geen sjabloon goedkeurt dat met een variabele eindigt (ook niet met a
 
 Zolang `job_start_v3` nog niet in beide talen is goedgekeurd, gebruikt Job het eerste startsjabloon `job_start`.
 
-### 2. Herinnering: `job_herinnering`
+### 2. Herinnering: `job_herinnering_v2`
 
-Nederlands, met twee snelle-antwoordknoppen **Verder** en **Liever bellen**:
+Nederlands, met één snelle-antwoordknop **Verder**:
 
 > Hoi {{1}}, je aanmelding bij EXTRA is nog niet af. Nog een paar korte vragen, dan kun je meteen een kennismaking plannen. Zullen we verder?
 
-Engels, knoppen **Continue** en **Call me instead**:
+Engels, knop **Continue**:
 
 > Hi {{1}}, your application at EXTRA isn't finished yet. A few more quick questions, then you can book a meeting right away. Shall we continue?
 
 Voorbeeldwaarde: `Noor`
+
+De eerste versie `job_herinnering` had ook de knop **Liever bellen** (Engels: **Call me instead**). Een goedgekeurd sjabloon is bij Meta niet aan te passen, daarom heeft de versie zonder die knop een nieuwe naam. Zolang `job_herinnering_v2` nog niet is goedgekeurd, gebruikt Job de eerste versie.
 
 ### 3. Afspraak morgen: `job_afspraak`
 
@@ -130,7 +133,7 @@ uur iets stuurde, antwoordt Job met gewone berichten.
 
 ## Gesprekstest met de echte AI
 
-`npm run job:gesprekstest` (in de testomgeving, de AI-sleutel staat in de Secrets) voert de vaste testgesprekken uit `scripts/jobGesprekken.ts` volledig uit via dezelfde weg als echte berichten, zonder database, WhatsApp of mail. Per gesprek wordt gecontroleerd wat er is opgeslagen, wat er nooit opgeslagen mag worden, welke vragen wel of niet gesteld zijn, het aantal vragen, de taal en de reactie op lastige berichten; een tweede AI (rechter, standaard `gpt-4o`, uit met `JOB_TEST_RECHTER=0`) beoordeelt per beurt of Job aansluit. Modellen vergelijken: `npm run job:gesprekstest -- gpt-4o-mini,gpt-4.1-mini`. Het volledige verslag staat daarna in `job-gesprekstest.txt`.
+`npm run job:gesprekstest` (in de testomgeving, de AI-sleutel staat in de Secrets) voert de vaste testgesprekken uit `scripts/jobGesprekken.ts` volledig uit via dezelfde weg als echte berichten, zonder database, WhatsApp of mail. Per gesprek wordt gecontroleerd wat er is opgeslagen, wat er nooit opgeslagen mag worden, welke vragen wel of niet gesteld zijn, het aantal vragen, de taal en de reactie op lastige berichten; een tweede AI (rechter, standaard `gpt-4o`, uit met `JOB_TEST_RECHTER=0`) beoordeelt per beurt of Job aansluit. Modellen vergelijken: `npm run job:gesprekstest -- gpt-4o-mini,gpt-4.1-mini`. Standaard gebruikt de test hetzelfde model als Job in die omgeving. Alleen de gesprekken van vraagversie 2: `JOB_TEST_SET=v2`, alleen de oude: `JOB_TEST_SET=oud`. Het volledige verslag staat daarna in `job-gesprekstest.txt`, per beurt met kandidaat, Job en wat er is opgeslagen.
 
 ## Nooit dezelfde vraag opnieuw
 
@@ -174,6 +177,16 @@ Wisselen: alleen bij een duidelijke zin in de andere taal (minstens drie woorden
 - Verzetten: de oude afspraak krijgt status `verzet`, er wordt niets verwijderd.
 - Via WhatsApp blijft het plannen in WhatsApp: Job stuurt een keuzelijst ("Kies een moment") met de eerste vrije momenten, hoogstens drie per dag en negen in totaal, plus "Geen tijd die past". Een gekozen moment wordt meteen geboekt; de bevestiging komt in WhatsApp met een agendalink en een knop Verzetten. "Geen tijd die past" gaat naar een collega (status planner). Is een moment intussen weg, dan komt de lijst opnieuw. Zijn er geen vrije momenten of komt de lijst niet aan, dan stuurt Job zoals eerder de planlink.
 
+## Gedeelde agenda (iCloud)
+
+- Secrets: `ICLOUD_AGENDA_GEBRUIKER` en `ICLOUD_AGENDA_WACHTWOORD` (een app-specifiek wachtwoord). Uit met `AGENDA_KOPPELING=0`.
+- Job leest uit de agenda `EXTRA` wie bezet is en zet zijn eigen kennismakingen in `EXTRA` (in de testomgeving in `EXTRA test`). Andere namen: `ICLOUD_AGENDA_LEZEN` en `ICLOUD_AGENDA_SCHRIJVEN`.
+- De naam hoeft niet op de letter te kloppen: hoofdletters, spaties en streepjes maken niet uit (`EXTRA-test` is `EXTRA test`). Een agenda met precies de goede naam gaat altijd voor. Lijken er twee agenda's op de naam, dan kiest Job niet zelf en meldt hij beide namen.
+- Elke vijf minuten en na elke boeking trekt Job de agenda gelijk. Eén afspraak die Job niet kan lezen wordt overgeslagen en houdt de rest niet tegen.
+- Gaat er iets mis, dan staat de echte oorzaak in het log (`[Job agenda]`) en op de kaart Gedeelde agenda in het dashboard, altijd zonder het wachtwoord.
+- Mislukt het bijwerken een kwartier achter elkaar, dan krijgt de planner één melding met de oorzaak, hooguit één per 24 uur, ook na een herstart. Hetzelfde geldt voor de melding dat één kennismaking niet in de agenda kwam.
+- Agenda controleren (dashboard, tabblad Job) leest alleen: het laat zien of lezen en schrijven werken, of alle geplande kennismakingen in de agenda staan en hoe de laatste ronde afliep.
+
 ## Wanneer een collega moet kijken
 
 Job zet het gesprek op "Collega moet kijken" en maakt een melding in het
@@ -182,7 +195,7 @@ dashboard bij:
 - werkvergunning anders dan "arbeid vrij toegestaan";
 - chef of front office zonder ervaring;
 - een antwoord waar de AI aan twijfelt;
-- de kandidaat typt MENS of kiest "Liever bellen";
+- de kandidaat typt MENS of BELLEN (of tikt in een ouder bericht nog op "Liever bellen");
 - geen Nederlands en geen Engels: harde no-go, de collega wijst af met die reden.
 
 Geen reactie: herinnering na 22 uur, een tweede 48 uur later, en nog eens 48
@@ -207,5 +220,8 @@ gaat verder waar hij was.
 - Een stap van Job 3.0 terugdraaien: zet `JOB_V3_PRIVACY`, `JOB_V3_STOP`,
   `JOB_V3_BIJLAGEN` of `JOB_V3_TIMEOUT` op `0` en publiceer opnieuw. Er is
   geen schemawijziging; gegevens blijven staan.
+- Vraagversie 2 terugdraaien: `JOB_FUNCTIEVRAGEN=0`. Nieuwe gesprekken starten dan
+  weer met de oude vragen; gesprekken die al op versie 2 liepen, maken hun vragen
+  af en blijven leesbaar. Geen schemawijziging (alles staat in `velden`).
 - De tabellen laten staan. `migrations/manual/0030_job/down.sql` verwijdert ze,
   maar alleen met de hand en met akkoord van Max.

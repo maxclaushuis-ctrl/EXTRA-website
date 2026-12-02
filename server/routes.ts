@@ -63,7 +63,7 @@ import { initChallengeSyncService, getChallengeSyncService } from "./challenge-s
 import { initPushNotificationService, getPushNotificationService, NotificationTemplates } from "./push-notifications";
 import { WebSocketServer, WebSocket } from 'ws';
 import { db } from "./db";
-import { users, candidates as candidatesTable, applications } from "@shared/schema";
+import { users, candidates as candidatesTable, applications, employees as employeesTabel } from "@shared/schema";
 import { eq, sql } from "drizzle-orm";
 import { checkInactiveUsers, updateUserActivity, getInactivityWarningUsers, InactivityReport } from "./inactivity-management";
 import { uploadCvFile, downloadCvFile, isObjectStoragePath, uploadWaAiAttachment, downloadWaAiAttachmentBuffer, deleteWaAiAttachmentStorage, uploadWaMedia, downloadWaMediaBuffer } from './objectStorageFiles';
@@ -414,12 +414,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
 
         // Delete partial candidates older than 30 days with no CV
-        const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
-        const stalePartials = allCandidates.filter((c: any) =>
-          !c.hasCv &&
-          c.status === 'in_behandeling' &&
-          new Date(c.createdAt) < thirtyDaysAgo
-        );
+        // Alleen het oude formulier: bij aanmeldformulier 3 is "in behandeling zonder cv" een
+        // gewone kandidaat, geen afgebroken aanmelding (shared/opschoning.ts, besluit Max 16 nov 2026).
+        const { magOpgeschoond } = await import("@shared/opschoning");
+        const opschoonNu = new Date();
+        const stalePartials = allCandidates.filter((c: any) => magOpgeschoond(c, opschoonNu));
         for (const c of stalePartials) {
           await storage.deleteCandidate(c.id);
           console.log(`Cleanup: gedeeltelijke aanmelding ${c.id} verwijderd`);
@@ -8018,14 +8017,29 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(404).json({ error: 'onbekend' });
       }
 
-      const application = await storage.getApplicationById(applicationId);
-      if (!application || !magOphalen(application.status)) {
-        log('onbekend');
-        return res.status(404).json({ error: 'onbekend' });
+      // Nieuwe flow (overstap 1 januari 2027): geen sollicitatie, maar het kandidaatnummer plus een vaste basis
+      // (shared/onboardingDoorzetten.ts). Zelfde regel als hieronder: alleen voor wie is aangenomen en als
+      // medewerker is aangemaakt. Een gewoon sollicitatienummer valt daar nooit onder.
+      const { kandidaatUitCvNummer } = await import('@shared/onboardingDoorzetten');
+      const nieuweKandidaatId = kandidaatUitCvNummer(applicationId);
+      let kandidaat: Awaited<ReturnType<typeof storage.getCandidate>> | null = null;
+      if (nieuweKandidaatId !== null) {
+        const k = await storage.getCandidate(nieuweKandidaatId);
+        const [medewerker] = k ? await db.select({ id: employeesTabel.id }).from(employeesTabel).where(eq(employeesTabel.candidateId, k.id)).limit(1) : [];
+        if (!k || !magOphalen(k.status) || !medewerker) {
+          log('onbekend');
+          return res.status(404).json({ error: 'onbekend' });
+        }
+        kandidaat = k;
+      } else {
+        const application = await storage.getApplicationById(applicationId);
+        if (!application || !magOphalen(application.status)) {
+          log('onbekend');
+          return res.status(404).json({ error: 'onbekend' });
+        }
+        const kandidaatId = application.candidateId ?? null;
+        kandidaat = kandidaatId ? await storage.getCandidate(kandidaatId) : null;
       }
-
-      const kandidaatId = application.candidateId ?? null;
-      const kandidaat = kandidaatId ? await storage.getCandidate(kandidaatId) : null;
       const cvPad = kandidaat?.cvFilename ?? null;
 
       if (!cvOphaalbaar(cvPad)) {
