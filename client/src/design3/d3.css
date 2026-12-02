@@ -2677,3 +2677,13 @@
 .d3.d3 .tb-pop .tb-lijst li[aria-selected="true"]::after{content:"";flex:none;width:11px;height:6px;border-left:2px solid currentColor;border-bottom:2px solid currentColor;transform:translateY(-2px) rotate(-45deg)}
 /* ── events-landing (inline in de mock-up) ── */
 .d3.css-evland[data-sector="events"] .lockup small, .d3.css-evland [data-sector="events"] .lockup small{font-size:15px;padding-left:24%}
+
+.f3-profielen{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+.f3-profielen a{display:inline-flex;align-items:center;border:1px solid rgba(248,247,244,.3);border-radius:99px;padding:7px 14px;font-size:14px;color:inherit;text-decoration:none;transition:color .2s,border-color .2s}
+.f3-profielen a:hover,.f3-profielen a:focus-visible{border-color:rgba(248,247,244,.8)}
+.d3.d3 a.check{color:inherit;text-decoration:none}
+.d3.d3 .rl-voet{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.d3.d3 .logcase{display:grid;gap:12px;align-content:start;background:rgba(248,247,244,.06);box-shadow:inset 0 0 0 1px rgba(248,247,244,.14);border-radius:28px;padding:36px 34px}
+.d3.d3 .logcase-cijfer{font-size:clamp(64px,8vw,120px);font-weight:800;letter-spacing:-.06em;line-height:.9;color:var(--accent)}
+.d3.d3 .logcase p{margin:0;font-size:clamp(18px,1.4vw,22px);line-height:1.4}
+.d3.d3 .logcase .knop{justify-self:start;margin-top:14px}

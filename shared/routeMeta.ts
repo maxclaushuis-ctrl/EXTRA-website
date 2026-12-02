@@ -520,9 +520,9 @@ export const ROUTE_META: RouteMeta[] = [
   // ── SEO-LANDINGSPAGINA'S (P10, juli 2026) ──────────────────────────
   {
     path: "/horeca-personeel-inhuren",
-    title: "Horeca personeel inhuren in Amsterdam | Vaak binnen 48 uur",
+    title: "Horeca personeel inhuren in Amsterdam | Vaak binnen 24 uur",
     description:
-      "Horeca personeel inhuren in Amsterdam? EXTRA levert gescreende medewerkers in loondienst, vaak binnen 48 uur. Eén tarief, één factuur. Vraag direct aan.",
+      "Horeca personeel inhuren in Amsterdam? EXTRA levert gescreende medewerkers in loondienst, vaak binnen 24 uur. Eén tarief, één factuur. Vraag direct aan.",
     prerender: true,
     priority: "0.95",
     changefreq: "weekly",

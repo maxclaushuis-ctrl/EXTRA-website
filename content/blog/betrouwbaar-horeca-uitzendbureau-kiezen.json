@@ -8,7 +8,7 @@
   "category": "Branche",
   "imageUrl": "/images/betrouwbaar-horeca-uitzendbureau-kiezen.webp",
   "imageAlt": "Keurmerkschild met vinkje, symbool voor een uitzendbureau dat onafhankelijk is gecontroleerd",
-  "author": "EXTRA Redactie",
+  "author": "Eveline Smits",
   "readTime": "9 min",
   "tags": ["wetgeving", "uitzendbureau", "horeca", "wtta"],
 
@@ -17,7 +17,8 @@
     "De aangeleverde conceptversie noemde absolute URL's (https://www.doehetextra.nl/...). Hier relatief, conform de rest van de site en zodat npm run content:links de links kan narekenen.",
     "De briefing stelde drie foto's voor, waaronder een accountmanager in gesprek. Die foto's bestaan niet in de repository; er zijn drie eigen visuals gemaakt in huisstijl (SVG-bronnen in scripts/blog-visuals/). Komt er later echte fotografie, dan is de hero het eerste dat vervangen mag worden.",
     "Het artikel behandelt de Temper-uitspraak bewust als nieuwsanker en niet als vergelijking, zodat een eventuele latere Temper-alternatiefpagina niet overlapt.",
-    "metaDescription staat óók zichtbaar als cursieve intro onder de H1 (NieuwsArtikel.tsx)."
+    "metaDescription staat óók zichtbaar als cursieve intro onder de H1 (NieuwsArtikel.tsx).",
+    "2 december 2026: auteur Eveline Smits (akkoord Max), bronlinks toegevoegd, Wtta-aanmelding van EXTRA (2 november 2026) vermeld, laatst gecontroleerd bijgewerkt."
   ],
 
   "_feitencontrole": [

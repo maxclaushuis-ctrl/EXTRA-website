@@ -65,7 +65,7 @@ export const hotels: PaginaContent = {
           "Ervaring met"
         ],
         [
-          "48 uur",
+          "24 uur",
           "Meestal binnen"
         ]
       ],
@@ -528,7 +528,7 @@ export const hotels: PaginaContent = {
       "items": [
         [
           "Hoe snel kunnen jullie hotelpersoneel leveren?",
-          "Bij EXTRA kunnen we in veel gevallen binnen 48 uur geschikt hotelpersoneel leveren. Dankzij onze vaste poule van geselecteerde hotelmedewerkers kunnen we snel schakelen bij uitval, piekdrukte of last-minute aanvragen. Neem contact op en we kijken direct wat mogelijk is."
+          "Bij EXTRA kunnen we in veel gevallen binnen 24 uur geschikt hotelpersoneel leveren. Dankzij onze vaste poule van geselecteerde hotelmedewerkers kunnen we snel schakelen bij uitval, piekdrukte of last-minute aanvragen. Neem contact op en we kijken direct wat mogelijk is."
         ],
         [
           "Kunnen jullie housekeeping personeel leveren?",
@@ -638,7 +638,7 @@ export const events: PaginaContent = {
           "Events per jaar"
         ],
         [
-          "48 uur",
+          "24 uur",
           "Gemiddelde levertijd"
         ],
         [
@@ -1164,7 +1164,7 @@ export const events: PaginaContent = {
         ],
         [
           "Hoe snel kunnen jullie eventpersoneel leveren?",
-          "Bij EXTRA kunnen we in veel gevallen binnen 48 uur geschikt eventpersoneel leveren. Dankzij onze grote pool van ervaren medewerkers kunnen we snel schakelen, ook bij last-minute aanvragen."
+          "Bij EXTRA kunnen we in veel gevallen binnen 24 uur geschikt eventpersoneel leveren. Dankzij onze grote pool van ervaren medewerkers kunnen we snel schakelen, ook bij last-minute aanvragen."
         ],
         [
           "Hoeveel bediening heb ik nodig per gast?",

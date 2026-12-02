@@ -255,6 +255,11 @@ export const TAALKNOP_NAAR_EN: Record<string, string> = {
   "/aanvraag-ontvangen": "/en/request-received",
 };
 
+/** Profielen buiten de site: dezelfde als sameAs in client/index.html. */
+export const GOOGLE_PROFIEL = "https://share.google/6Ic9Zmk0QlXED4qqd";
+export const LINKEDIN = "https://www.linkedin.com/company/18045450/";
+export const INSTAGRAM = "https://instagram.com/doehetextra";
+
 export const TELEFOON = "085 401 2373";
 export const TELEFOON_EN = "+31 85 401 2373";
 export const TELEFOON_HREF = "tel:0854012373";

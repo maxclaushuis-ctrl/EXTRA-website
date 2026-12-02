@@ -24,3 +24,4 @@ cookies.txt
 *.patch
 job-gesprekstest.txt
 .vacature-backups/
+.blog-backups/

@@ -268,7 +268,7 @@ export default function BHGGroupPage() {
                     {[
                       { icon: Shield, text: "NEN 4400-1 gecertificeerd" },
                       { icon: Users, text: "Iedereen in loondienst" },
-                      { icon: Clock, text: "Binnen 48 uur beschikbaar" },
+                      { icon: Clock, text: "Binnen 24 uur beschikbaar" },
                     ].map((item, i) => (
                       <div key={i} className="flex items-center gap-2 text-white/70">
                         <div className="w-5 h-5 rounded-full bg-white/15 flex items-center justify-center flex-shrink-0">
@@ -870,7 +870,7 @@ export default function BHGGroupPage() {
                   {[
                     { icon: Shield, text: "NEN 4400-1 gecertificeerd" },
                     { icon: Users, text: "Iedereen in loondienst" },
-                    { icon: Clock, text: "Binnen 48 uur beschikbaar" },
+                    { icon: Clock, text: "Binnen 24 uur beschikbaar" },
                   ].map((item, i) => (
                     <div key={i} className="flex items-center gap-2 text-white/40">
                       <item.icon className="w-4 h-4 text-purple-400" />

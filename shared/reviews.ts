@@ -17,7 +17,7 @@
  * 3. Draai de prerender opnieuw en commit de fragmenten mee — anders blijven
  *    crawlers en AI-modellen het oude getal lezen.
  *
- * Stand per 3 september 2026, bevestigd door Max: 237 reviews, gemiddeld 4,8.
+ * Stand per 2 december 2026, bevestigd door Max: 239 reviews, gemiddeld 4,8.
  *
  * GOOGLE-KOPPELING (sinds oktober 2026)
  * De server haalt score en aantal elke dag zelf op bij Google Business Profile
@@ -27,7 +27,7 @@
  */
 
 /** Aantal Google-reviews. */
-export const REVIEW_AANTAL = 237;
+export const REVIEW_AANTAL = 239;
 
 /** Gemiddelde score op een schaal van 5. */
 export const REVIEW_SCORE = 4.8;
@@ -45,7 +45,7 @@ export function reviewScoreTekst(taal: Taal = "nl"): string {
 }
 
 /**
- * Het aantal met het woord erbij: "237 Google reviews".
+ * Het aantal met het woord erbij: "239 Google reviews".
  * Werkt ongewijzigd in het Engels — "Google reviews" wordt niet vertaald.
  */
 export function reviewAantalTekst(): string {

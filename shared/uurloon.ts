@@ -40,3 +40,20 @@ export function leesUurloon(waarde: string | number | null | undefined): number 
   const bedrag = Number(opgeschoond);
   return Number.isFinite(bedrag) && bedrag > 0 ? bedrag : null;
 }
+
+/**
+ * Een loon "van tot" uit hetzelfde vrije tekstveld: "20 tot 24", "20-24", "€20,00 tot €24,00".
+ * Levert { min, max } als beide bedragen bruikbaar zijn en min kleiner is dan max, anders null.
+ * Een enkel bedrag is geen bereik: daarvoor is leesUurloon er.
+ * Gebruikt voor de JobPosting-gegevens (minValue en maxValue); de pagina zelf toont het bereik
+ * al via loonLabel in shared/vacatureWeergave.ts.
+ */
+export function leesUurloonBereik(waarde: string | number | null | undefined): { min: number; max: number } | null {
+  if (typeof waarde !== "string") return null;
+  const m = waarde.trim().match(/^(.+?)\s*(?:-|tot)\s*(.+)$/i);
+  if (!m) return null;
+  const min = leesUurloon(m[1]);
+  const max = leesUurloon(m[2]);
+  if (min === null || max === null || min >= max) return null;
+  return { min, max };
+}

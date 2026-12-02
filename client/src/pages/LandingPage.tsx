@@ -1564,7 +1564,7 @@ export default function LandingPage() {
             <div className="text-center mt-8 sm:mt-12">
               <span className="inline-flex items-center gap-2 bg-green-100 text-green-800 font-bold text-xs sm:text-sm px-5 py-2.5 rounded-full border border-green-200">
                 <Shield className="w-4 h-4" />
-                Volledig compliant met arbeidswetgeving 2026
+                NEN 4400-1, opgenomen in het register van Stichting Normering Arbeid
               </span>
             </div>
           </RevealSection>
@@ -1693,7 +1693,7 @@ export default function LandingPage() {
             {[
               {
                 q: "Hoe snel kunnen jullie horecapersoneel leveren?",
-                a: "Bij EXTRA begrijpen we dat drukte vaak onverwacht ontstaat. Dankzij onze grote pool met ervaren horecamedewerkers kunnen we vaak snel personeel inzetten. In veel gevallen kunnen wij binnen 48 uur geschikte medewerkers voorstellen voor hotels, restaurants, events of cateringopdrachten."
+                a: "Bij EXTRA begrijpen we dat drukte vaak onverwacht ontstaat. Dankzij onze grote pool met ervaren horecamedewerkers kunnen we vaak snel personeel inzetten. In veel gevallen kunnen wij binnen 24 uur geschikte medewerkers voorstellen voor hotels, restaurants, events of cateringopdrachten."
               },
               {
                 q: "Voor welke functies kan ik horecapersoneel inhuren?",
@@ -1964,7 +1964,7 @@ export default function LandingPage() {
         "@context": "https://schema.org",
         "@type": "FAQPage",
         "mainEntity": [
-          { "@type": "Question", "name": "Hoe snel kunnen jullie horecapersoneel leveren?", "acceptedAnswer": { "@type": "Answer", "text": "Bij EXTRA begrijpen we dat drukte vaak onverwacht ontstaat. Dankzij onze grote pool met ervaren horecamedewerkers kunnen we vaak snel personeel inzetten. In veel gevallen kunnen wij binnen 48 uur geschikte medewerkers voorstellen voor hotels, restaurants, events of cateringopdrachten." } },
+          { "@type": "Question", "name": "Hoe snel kunnen jullie horecapersoneel leveren?", "acceptedAnswer": { "@type": "Answer", "text": "Bij EXTRA begrijpen we dat drukte vaak onverwacht ontstaat. Dankzij onze grote pool met ervaren horecamedewerkers kunnen we vaak snel personeel inzetten. In veel gevallen kunnen wij binnen 24 uur geschikte medewerkers voorstellen voor hotels, restaurants, events of cateringopdrachten." } },
           { "@type": "Question", "name": "Voor welke functies kan ik horecapersoneel inhuren?", "acceptedAnswer": { "@type": "Answer", "text": "Via EXTRA kun je personeel inhuren voor verschillende functies binnen de horeca en hospitality. Denk aan bediening, barpersoneel, runners, chefs, front-office medewerkers en housekeeping. We kijken altijd welke medewerkers het beste passen bij de opdracht en locatie." } },
           { "@type": "Question", "name": "Wat kost horecapersoneel via een uitzendbureau?", "acceptedAnswer": { "@type": "Answer", "text": "De kosten voor horecapersoneel via een uitzendbureau hangen af van verschillende factoren zoals de functie, ervaring en duur van de inzet. Bij EXTRA werken we met transparante tarieven en denken we graag mee over een passende oplossing voor jouw situatie." } },
           { "@type": "Question", "name": "Waarom kiezen bedrijven voor een horeca uitzendbureau?", "acceptedAnswer": { "@type": "Answer", "text": "Veel bedrijven kiezen voor een horeca uitzendbureau omdat het flexibiliteit biedt. Je kunt snel personeel inzetten bij drukte, evenementen of ziekte. Daarnaast neemt een uitzendbureau de werving, selectie en administratie uit handen." } },

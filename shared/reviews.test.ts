@@ -42,7 +42,7 @@ function eq(omschrijving: string, gekregen: unknown, verwacht: unknown) {
 
 console.log("\nREVIEWCIJFER\n");
 
-eq("het aantal is 237", REVIEW_AANTAL, 237);
+eq("het aantal is 239", REVIEW_AANTAL, 239);
 eq("de score is 4,8", REVIEW_SCORE, 4.8);
 
 ok("het aantal is een geheel getal", Number.isInteger(REVIEW_AANTAL));
@@ -54,7 +54,7 @@ console.log("\nWEERGAVE\n");
 eq("Nederlands gebruikt een komma", reviewScoreTekst("nl"), "4,8");
 eq("Engels gebruikt een punt", reviewScoreTekst("en"), "4.8");
 eq("zonder taal is het Nederlands", reviewScoreTekst(), "4,8");
-eq("het aantal met woord erbij", reviewAantalTekst(), "237 Google reviews");
+eq("het aantal met woord erbij", reviewAantalTekst(), "239 Google reviews");
 eq("score uit vijf, Nederlands", reviewScoreUitVijf("nl"), "4,8/5");
 eq("score uit vijf, Engels", reviewScoreUitVijf("en"), "4.8/5");
 

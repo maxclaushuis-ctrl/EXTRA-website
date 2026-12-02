@@ -35,7 +35,7 @@ const MEDEWERKERS = [
 const FAQ: [string, string][] = [
   ["Voor welke branches levert EXTRA personeel?", "EXTRA is een uitzendbureau in Amsterdam voor hotels, events en logistiek. We leveren hotelpersoneel aan hotels, eventpersoneel aan eventlocaties, cateraars en restaurants, en logistiek personeel voor magazijnen. Iedereen werkt bij ons in loondienst."],
   ["Voor welke functies kan ik personeel inhuren?", "In hotels: housekeeping, front office, F&B, banqueting, chefs en afwassers. Bij events: bediening, barpersoneel, runners, hosts en event supervisors. In de logistiek: orderpickers, heftruck- en reachtruckchauffeurs, inpakkers, expeditie en magazijnmedewerkers. Heftruckchauffeurs plaatsen we alleen met een gecontroleerd, geldig certificaat."],
-  ["Hoe snel kunnen jullie personeel leveren?", "Drukte ontstaat vaak onverwacht. Dankzij onze grote poule met ervaren medewerkers kunnen we in veel gevallen binnen 48 uur geschikte mensen voorstellen, voor een hotel, een event of je magazijn. Bij uitval kijken we direct wie er beschikbaar is."],
+  ["Hoe snel kunnen jullie personeel leveren?", "Drukte ontstaat vaak onverwacht. Dankzij onze grote poule met ervaren medewerkers kunnen we in veel gevallen binnen 24 uur geschikte mensen voorstellen, voor een hotel, een event of je magazijn. Bij uitval kijken we direct wie er beschikbaar is."],
   ["Kunnen jullie opschalen bij piekdrukte?", "Ja. Of het nu gaat om een groot evenement, een volgeboekt hotelweekend of een seizoenspiek in je magazijn: we schalen snel op en weer af. Medewerkers die het bij jou goed doen, zetten we in je vaste poule."],
   ["Werken jullie ook in ploegendienst en in het weekend?", "Ja. Vroege, late en nachtdiensten zijn mogelijk, net als avonden en weekenden in de horeca en bij events. Toeslagen volgen de arbeidsvoorwaarden in jouw bedrijf. De uitzendkracht krijgt gelijkwaardige arbeidsvoorwaarden, wat vroeger inlenersbeloning heette."],
   ["Werken jullie met zzp'ers?", "Nee. Iedereen die via EXTRA werkt is in loondienst en EXTRA is NEN 4400-1 gecertificeerd. Loonheffing, cao-beloning en verzekeringen liggen bij ons. Zo loop je geen risico op schijnzelfstandigheid."],
@@ -248,7 +248,7 @@ export default function Home() {
           <div className="rijpunt"><Ic n="snel" /><h3>Snel &amp; flexibel inzetbaar</h3><p className="zacht">Opschalen bij piekdrukte. Of een snelle fix last-minute.</p></div>
           <div className="rijpunt"><Ic n="hand" /><h3>Heldere afspraken</h3><p className="zacht">Je weet waar je aan toe bent. Korte lijnen.</p></div>
         </div>
-        <span className="check"><Ic n="schild" />Volledig compliant met arbeidswetgeving 2026</span>
+        <a className="check" href="/nen-4400-1-certificering"><Ic n="schild" />NEN 4400-1, opgenomen in het register van Stichting Normering Arbeid</a>
       </div></section>
 
       <section className="donker diensten"><div className="w">
@@ -260,7 +260,7 @@ export default function Home() {
           <Dienst open naam="Horeca" sub="Bediening, bar & hospitality op topniveau." kop="Horecamedewerkers" punten={["Representatief & servicegericht", "Flexibel inzetbaar per dienst"]} knop={["Horeca aanvragen", "/personeelsaanvraag"]} />
           <Dienst naam="Front-office" sub="Dé eerste indruk van jouw hotel of locatie." kop="Front-office" punten={["Meertalig & representatief", "Ervaring met hotelprocessen"]} knop={["Front-office aanvragen", "/hotelpersoneel-inhuren#aanvragen"]} />
           <Dienst naam="Housekeeping" sub="Kamers & ruimtes onberispelijk schoon." kop="Housekeeping" punten={["Getraind op hotelstandaarden", "Direct beschikbaar, ook last-minute"]} knop={["Housekeeping aanvragen", "/hotelpersoneel-inhuren#aanvragen"]} />
-          <Dienst naam="Logistiek" sub="Van orderpicken tot heftruck, in elk magazijn." kop="Logistiek personeel" punten={["Heftruckcertificaten gecontroleerd", "Meestal binnen 48 uur inzetbaar"]} knop={["Logistiek aanvragen", "/logistiek-personeel-inhuren"]} />
+          <Dienst naam="Logistiek" sub="Van orderpicken tot heftruck, in elk magazijn." kop="Logistiek personeel" punten={["Heftruckcertificaten gecontroleerd", "Meestal binnen 24 uur inzetbaar"]} knop={["Logistiek aanvragen", "/logistiek-personeel-inhuren"]} />
         </div>
       </div></section>
 

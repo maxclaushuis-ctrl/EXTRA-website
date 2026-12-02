@@ -10,7 +10,8 @@ import { HREFLANG_PARTNER, normalizeMetaPath } from "@shared/routeMeta";
 import "./d3.css";
 import "./d3-extra.css";
 import { Iconen, Ic, Pijl } from "./basis";
-import { MENU, FOOTER, MENU_EN, FOOTER_EN, TAALKNOP_NAAR_EN, TELEFOON, TELEFOON_EN, TELEFOON_HREF, EMAIL, type MenuGroep } from "./links";
+import { MENU, FOOTER, MENU_EN, FOOTER_EN, TAALKNOP_NAAR_EN, TELEFOON, TELEFOON_EN, TELEFOON_HREF, EMAIL, GOOGLE_PROFIEL, LINKEDIN, INSTAGRAM, type MenuGroep } from "./links";
+import { REVIEW_AANTAL, reviewScoreTekst } from "@shared/reviews";
 import { taalVanPad, type Taal } from "@shared/taal";
 import TerugbelPopup from "./TerugbelPopup";
 
@@ -49,7 +50,7 @@ const T = {
     zin: <>Het uitzendbureau voor <a href="/hotels" style={{ ["--k" as any]: "var(--rose)" }}>hotels</a>,{" "}<a href="/logistiek" style={{ ["--k" as any]: "var(--pistachio)" }}>logistiek</a> en{" "}<a href="/evenementen" style={{ ["--k" as any]: "var(--sky)" }}>events</a>.</>,
     sub: "Flexibel personeel in loondienst, met het unieke beloningssysteem EXTRAATje.",
     bollen: ["/hotels", "/logistiek", "/evenementen"], bollenLabel: "Kies je branche",
-    nen: "NEN 4400-1 gecertificeerd", nenHref: "/nen-4400-1-certificering", kvk: "KvK 91860903",
+    nen: "NEN 4400-1 gecertificeerd", nenHref: "/nen-4400-1-certificering", kvk: "KvK 91860903", google: `${reviewScoreTekst("nl")} op Google (${REVIEW_AANTAL} reviews)`,
     juridisch: [["Privacybeleid", "/privacybeleid"], ["Algemene voorwaarden", "/voorwaarden"], ["Cookiebeleid", "/cookiebeleid"], ["Contact", "/contact"]] as [string, string][],
   },
   en: {
@@ -59,7 +60,7 @@ const T = {
     zin: <>The staffing agency for <a href="/en/hotel-staffing-amsterdam" style={{ ["--k" as any]: "var(--rose)" }}>hotels</a>,{" "}<a href="/en/logistics-staff-amsterdam" style={{ ["--k" as any]: "var(--pistachio)" }}>logistics</a> and{" "}<a href="/en/event-staff-amsterdam" style={{ ["--k" as any]: "var(--sky)" }}>events</a>.</>,
     sub: "Flexible staff on our payroll, with the unique EXTRAATje rewards programme.",
     bollen: ["/en/hotel-staffing-amsterdam", "/en/logistics-staff-amsterdam", "/en/event-staff-amsterdam"], bollenLabel: "Choose your sector",
-    nen: "NEN 4400-1 certified", nenHref: "/en/nen-4400-1-certification", kvk: "Chamber of Commerce (KvK) 91860903",
+    nen: "NEN 4400-1 certified", nenHref: "/en/nen-4400-1-certification", kvk: "Chamber of Commerce (KvK) 91860903", google: `${reviewScoreTekst("en")} on Google (${REVIEW_AANTAL} reviews)`,
     juridisch: [["Privacy policy", "/en/privacy-policy"], ["Terms and conditions", "/en/terms-and-conditions"], ["Cookie policy", "/en/cookie-policy"], ["Contact", "/en/contact"]] as [string, string][],
   },
 };
@@ -286,7 +287,7 @@ function Voet({ taal }: { taal: Taal }) {
         </div>
         <nav className="ftr-bollen" aria-label={t.bollenLabel}>
           <a href={t.bollen[0]} className="fb" style={{ ["--k" as any]: "var(--rose)" }}><b>Hospitality</b><small>experts</small></a>
-          <a href={t.bollen[1]} className="fb" style={{ ["--k" as any]: "var(--pistachio)" }}><b>Logistic</b><small>professionals</small></a>
+          <a href={t.bollen[1]} className="fb" style={{ ["--k" as any]: "var(--pistachio)" }}><b>Logistics</b><small>professionals</small></a>
           <a href={t.bollen[2]} className="fb" style={{ ["--k" as any]: "var(--sky)" }}><b>Event</b><small>manpower</small></a>
         </nav>
       </div>
@@ -297,6 +298,11 @@ function Voet({ taal }: { taal: Taal }) {
           <a className="f3-mail" href={`mailto:${EMAIL}`}>{EMAIL}</a>
           <p>Herengracht 372<br />1016 CH Amsterdam</p>
           <a className="nen" href={t.nenHref}><Ic n="schild" />{t.nen}</a>
+          <p className="f3-profielen">
+            <a href={GOOGLE_PROFIEL} target="_blank" rel="noopener">{t.google}</a>
+            <a href={LINKEDIN} target="_blank" rel="noopener">LinkedIn</a>
+            <a href={INSTAGRAM} target="_blank" rel="noopener">Instagram</a>
+          </p>
         </div>
         {voet.map((k) => (
           <div key={k.kop}>

@@ -28,7 +28,7 @@ import { faqPageJsonLd, faqUitArtikel } from "@shared/blogFaq";
 import { storage } from "./storage";
 import { blogFragment, vacatureFragment, lijstFragment } from "./contentFragment";
 import { verwanteItems, verwantFragment } from "@shared/verwanteLinks";
-import { leesUurloon } from "@shared/uurloon";
+import { leesUurloon, leesUurloonBereik } from "@shared/uurloon";
 import { TtlCache, metCache } from "./paginaCache";
 import type { BlogPost, VacancyPost } from "@shared/schema";
 import { veiligeJsonLd } from "@shared/jsonLd";
@@ -276,7 +276,20 @@ function jobPostingJsonLd(vacancy: VacancyPost, canonicalUrl: string): string {
    * publiceren.
    */
   const uurloon = leesUurloon(vacancy.salaryMin);
-  if (uurloon !== null) {
+  const bereik = leesUurloonBereik(vacancy.salaryMin);
+  if (bereik) {
+    // Een loon "van tot" (bijvoorbeeld "20 tot 24"): minValue en maxValue, zoals Google Jobs vraagt.
+    schema.baseSalary = {
+      "@type": "MonetaryAmount",
+      currency: "EUR",
+      value: {
+        "@type": "QuantitativeValue",
+        minValue: bereik.min,
+        maxValue: bereik.max,
+        unitText: "HOUR",
+      },
+    };
+  } else if (uurloon !== null) {
     schema.baseSalary = {
       "@type": "MonetaryAmount",
       currency: "EUR",
