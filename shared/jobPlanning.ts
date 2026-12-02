@@ -39,13 +39,13 @@ export const DAGEN_VOORUIT = 14;
  * 48 uur voorloop, drie herinneringen op de uitnodiging en andere tijden aanbieden. In de testomgeving
  * vanzelf aan, uit met KANDIDATEN_AFSPRAKEN=0; elders alleen met KANDIDATEN_AFSPRAKEN=1.
  */
-export function afsprakenAan(env: { TESTOMGEVING?: string; KANDIDATEN_AFSPRAKEN?: string }): boolean {
+export function afsprakenAan(env: { [sleutel: string]: string | undefined; TESTOMGEVING?: string; KANDIDATEN_AFSPRAKEN?: string }): boolean {
   const w = env.KANDIDATEN_AFSPRAKEN;
   return w === "1" || (env.TESTOMGEVING === "1" && w !== "0");
 }
 
 /** Hoeveel uur er minimaal tussen nu en het gesprek moet zitten. */
-export function voorloopUur(env: { TESTOMGEVING?: string; KANDIDATEN_AFSPRAKEN?: string }): number {
+export function voorloopUur(env: { [sleutel: string]: string | undefined; TESTOMGEVING?: string; KANDIDATEN_AFSPRAKEN?: string }): number {
   return afsprakenAan(env) ? MIN_VOORLOOP_UUR_AFSPRAKEN : MIN_VOORLOOP_UUR;
 }
 

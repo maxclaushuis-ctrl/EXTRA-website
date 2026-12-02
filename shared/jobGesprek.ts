@@ -20,14 +20,14 @@ import { kennis, ONBEKENDE_VRAAG } from "./jobKennis";
 import { taalTelling } from "./jobTaal";
 
 /** In de testomgeving vanzelf aan, uit met JOB_GESPREK_AI=0; elders alleen met JOB_GESPREK_AI=1. */
-export function gesprekAan(env: { TESTOMGEVING?: string; JOB_GESPREK_AI?: string }): boolean {
+export function gesprekAan(env: { [sleutel: string]: string | undefined; TESTOMGEVING?: string; JOB_GESPREK_AI?: string }): boolean {
   const w = env.JOB_GESPREK_AI;
   return w === "1" || (env.TESTOMGEVING === "1" && w !== "0");
 }
 
 /** Het model voor het gesprek: JOB_GESPREK_MODEL, anders dit (te kiezen na de gesprekstest). */
 export const GESPREK_MODEL_STANDAARD = "gpt-4.1";
-export function gesprekModel(env: { JOB_GESPREK_MODEL?: string }): string {
+export function gesprekModel(env: { [sleutel: string]: string | undefined; JOB_GESPREK_MODEL?: string }): string {
   return (env.JOB_GESPREK_MODEL || "").trim() || GESPREK_MODEL_STANDAARD;
 }
 

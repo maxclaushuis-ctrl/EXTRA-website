@@ -267,7 +267,7 @@ export function oudeScores(c: { softSkillsScore?: number | null; serviceScore?: 
 // ─── Profiel voor Planboard ─────────────────────────────────────────────────
 
 /** Schakelaar PLANBORD_PROFIEL: in de testomgeving vanzelf aan, uit met 0; elders alleen met 1. */
-export function planbordProfielAan(env: { PLANBORD_PROFIEL?: string; TESTOMGEVING?: string }): boolean {
+export function planbordProfielAan(env: { [sleutel: string]: string | undefined; PLANBORD_PROFIEL?: string; TESTOMGEVING?: string }): boolean {
   const w = env.PLANBORD_PROFIEL;
   return w === "1" || (env.TESTOMGEVING === "1" && w !== "0");
 }

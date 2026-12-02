@@ -14,7 +14,7 @@ export function zonderStreepjes(tekst: string): string {
     // Streepje direct voor een ander leesteken vervalt
     .replace(/[ \t]+[–—](?=[,.:;!?])/g, "")
     // Streepje als leesteken tussen woorden
-    .replace(/[ \t]+[–—][ \t]+|[ \t]+-[ \t]+(?=\p{L})/gu, ", ")
+    .replace(new RegExp("[ \\t]+[–—][ \\t]+|[ \\t]+-[ \\t]+(?=\\p{L})", "gu"), ", ")
     // Geen dubbele leestekens door de vervanging
     .replace(/,\s*([,.:;!?])/g, "$1");
 }

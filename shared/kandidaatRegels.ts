@@ -291,7 +291,7 @@ export const MATCH_REDEN_TEKST: Record<string, string> = { telefoon: "telefoonnu
  * opgeslagen of verplaatst. In de testomgeving vanzelf aan, uit met NIEUWE_AANMELDINGEN=0;
  * elders alleen met NIEUWE_AANMELDINGEN=1.
  */
-export function nieuweAanmeldingenAan(env: { TESTOMGEVING?: string; NIEUWE_AANMELDINGEN?: string }): boolean {
+export function nieuweAanmeldingenAan(env: { [sleutel: string]: string | undefined; TESTOMGEVING?: string; NIEUWE_AANMELDINGEN?: string }): boolean {
   const w = env.NIEUWE_AANMELDINGEN;
   return w === "1" || (env.TESTOMGEVING === "1" && w !== "0");
 }

@@ -660,7 +660,7 @@ export function herkenCommando(tekst: string | null | undefined, onderwerp: Onde
  * knop "Zet in agenda" in plaats van de lange link, en de knop Verzetten vervalt (typen kan nog).
  * In de testomgeving vanzelf aan, uit met =0; elders alleen met =1.
  */
-export function agendaKnopAan(env: { TESTOMGEVING?: string; JOB_WA_AGENDAKNOP?: string }): boolean {
+export function agendaKnopAan(env: { [sleutel: string]: string | undefined; TESTOMGEVING?: string; JOB_WA_AGENDAKNOP?: string }): boolean {
   const w = env.JOB_WA_AGENDAKNOP;
   return w === "1" || (env.TESTOMGEVING === "1" && w !== "0");
 }
@@ -1478,7 +1478,7 @@ export interface HerinneringSchema { eerste: number; tweede: number; derde: numb
 export const SCHEMA_OUD: HerinneringSchema = { eerste: EERSTE_HERINNERING_NA, tweede: TWEEDE_HERINNERING_NA, derde: ROOD_NA, derdeBericht: false, venster: false };
 export const SCHEMA_NIEUW: HerinneringSchema = { eerste: 3 * UUR, tweede: 21 * UUR, derde: 48 * UUR, derdeBericht: true, venster: true };
 /** In de testomgeving vanzelf aan, uit met JOB_HERINNERING_SCHEMA=0; elders alleen met =1. */
-export function herinneringSchema(env: { TESTOMGEVING?: string; JOB_HERINNERING_SCHEMA?: string }): HerinneringSchema {
+export function herinneringSchema(env: { [sleutel: string]: string | undefined; TESTOMGEVING?: string; JOB_HERINNERING_SCHEMA?: string }): HerinneringSchema {
   const w = env.JOB_HERINNERING_SCHEMA;
   return w === "1" || (env.TESTOMGEVING === "1" && w !== "0") ? SCHEMA_NIEUW : SCHEMA_OUD;
 }
@@ -1496,7 +1496,7 @@ export const ARCHIEF_NA_ROOD = 72 * UUR;
 /** De reden in het archief voor een aanmelding die nooit compleet werd. */
 export const ARCHIEF_REDEN_ONCOMPLEET = "aanmelding_niet_compleet";
 /** In de testomgeving vanzelf aan, uit met AANMELDING_ARCHIVEREN=0; elders alleen met =1. */
-export function aanmeldingArchiverenAan(env: { TESTOMGEVING?: string; AANMELDING_ARCHIVEREN?: string }): boolean {
+export function aanmeldingArchiverenAan(env: { [sleutel: string]: string | undefined; TESTOMGEVING?: string; AANMELDING_ARCHIVEREN?: string }): boolean {
   const w = env.AANMELDING_ARCHIVEREN;
   return w === "1" || (env.TESTOMGEVING === "1" && w !== "0");
 }
